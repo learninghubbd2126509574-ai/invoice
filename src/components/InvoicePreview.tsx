@@ -11,6 +11,7 @@ interface InvoicePreviewProps {
   data: InvoiceData;
   verificationUrl?: string;
   isSharedPage?: boolean;
+  captureId?: string;
 }
 
 /**
@@ -64,6 +65,7 @@ const UnityEarningEmblem: React.FC<{ className?: string }> = ({
 export const InvoicePreview: React.FC<InvoicePreviewProps> = ({
   data,
   verificationUrl = "",
+  captureId = "invoice-capture-area",
 }) => {
   const {
     name = "Md Sakib Hassan",
@@ -111,7 +113,7 @@ export const InvoicePreview: React.FC<InvoicePreviewProps> = ({
 
   return (
     <div
-      id="invoice-capture-area"
+      id={captureId}
       className="w-[680px] bg-white text-[#0E2954] flex flex-col font-sans select-none mx-auto relative overflow-hidden"
     >
       {/* =========================================================

@@ -23,7 +23,7 @@ import {
   Eye,
   FileText,
 } from "lucide-react";
-import { toPng } from "html-to-image";
+import { toBlob, toPng } from "html-to-image";
 import { supabase } from "./lib/supabase";
 
 const DEFAULT_INVOICE_DATA: InvoiceData = {
@@ -393,33 +393,108 @@ export default function App() {
   const [downloading, setDownloading] = useState(false);
 
   const handleDownloadHD = async (fileName: string = "invoice") => {
-    const element = document.getElementById("invoice-capture-area");
-    if (!element) return;
+    const element =
+      document.getElementById("invoice-export-capture") ||
+      document.getElementById("invoice-capture-area");
+    if (!element) {
+      showToast("ইনভয়েস প্রিভিউ খুঁজে পাওয়া যায়নি", "error");
+      return;
+    }
 
     setDownloading(true);
     try {
       if (document.fonts && document.fonts.ready) {
-        await document.fonts.ready;
+        await Promise.race([
+          document.fonts.ready,
+          new Promise((resolve) => setTimeout(resolve, 1200)),
+        ]);
       }
-      const dataUrl = await toPng(element, {
+
+      const images = Array.from(element.querySelectorAll("img"));
+      await Promise.all(
+        images.map(async (img) => {
+          if (img.complete && img.naturalWidth > 0) return;
+          await Promise.race([
+            new Promise<void>((resolve) => {
+              img.addEventListener("load", () => resolve(), { once: true });
+              img.addEventListener("error", () => resolve(), { once: true });
+            }),
+            new Promise<void>((resolve) => setTimeout(resolve, 1500)),
+          ]);
+        })
+      );
+
+      const width = element.offsetWidth || INVOICE_BASE_WIDTH;
+      const height = element.offsetHeight || element.scrollHeight || 920;
+
+      const baseOptions = {
         quality: 1.0,
-        pixelRatio: 3,
+        pixelRatio: 2.5,
+        cacheBust: false,
         backgroundColor: "#ffffff",
-        width: element.offsetWidth,
-        height: element.offsetHeight,
+        width,
+        height,
         style: {
           transform: "none",
           transformOrigin: "top left",
           borderRadius: "0px",
+          margin: "0",
         },
-      });
+      };
 
+      let blob: Blob | null = null;
+      try {
+        blob = await toBlob(element, baseOptions);
+      } catch (firstErr) {
+        console.warn("Primary toBlob failed, retrying with skipFonts:", firstErr);
+      }
+
+      if (!blob) {
+        try {
+          blob = await toBlob(element, { ...baseOptions, skipFonts: true });
+        } catch (secondErr) {
+          console.warn("skipFonts toBlob failed, trying toPng fallback:", secondErr);
+        }
+      }
+
+      if (!blob) {
+        const dataUrl = await toPng(element, { ...baseOptions, skipFonts: true });
+        const parts = dataUrl.split(",");
+        const byteString = atob(parts[1] || "");
+        const mimeMatch = parts[0]?.match(/:(.*?);/);
+        const mimeType = mimeMatch ? mimeMatch[1] : "image/png";
+        const buffer = new Uint8Array(byteString.length);
+        for (let i = 0; i < byteString.length; i++) {
+          buffer[i] = byteString.charCodeAt(i);
+        }
+        blob = new Blob([buffer], { type: mimeType });
+      }
+
+      const safeName =
+        (fileName || "unity_earning")
+          .trim()
+          .replace(/[^a-zA-Z0-9\u0980-\u09FF_-]+/g, "_")
+          .replace(/^_+|_+$/g, "") || "unity_earning";
+
+      const blobUrl = URL.createObjectURL(blob);
       const link = document.createElement("a");
-      link.download = `${fileName.replace(/\s+/g, "_")}_receipt.png`;
-      link.href = dataUrl;
+      link.style.display = "none";
+      link.download = `${safeName}_receipt.png`;
+      link.href = blobUrl;
+      document.body.appendChild(link);
       link.click();
+
+      setTimeout(() => {
+        if (link.parentNode) {
+          link.parentNode.removeChild(link);
+        }
+        URL.revokeObjectURL(blobUrl);
+      }, 5000);
+
+      showToast("HD PNG ডাউনলোড হয়েছে", "success");
     } catch (err) {
       console.error("Failed to generate download image", err);
+      showToast("PNG ডাউনলোড করা যায়নি, আবার চেষ্টা করুন", "error");
     } finally {
       setDownloading(false);
     }
@@ -826,6 +901,8 @@ export default function App() {
               onSave={handleSaveInvoice}
               isSaving={isSaving}
               generatedId={generatedId}
+              onDownload={() => handleDownloadHD(invoiceData.name || "unity_earning")}
+              isDownloading={downloading}
             />
           </div>
 
@@ -909,10 +986,22 @@ export default function App() {
         </div>
       </main>
 
-      {/* GENERATED SHARE LINK & DOWNLOAD MODAL */}
+      {/* Always-mounted unscaled capture node for reliable desktop & mobile HD PNG export */}
+      <div
+        className="fixed -left-[9999px] top-0 pointer-events-none select-none z-[-1]"
+        aria-hidden="true"
+      >
+        <InvoicePreview
+          captureId="invoice-export-capture"
+          data={invoiceData}
+          verificationUrl={shareUrl || undefined}
+        />
+      </div>
+
+      {/* GENERATED SHARE LINK & CAPTION MODAL */}
       {generatedId && (
-        <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-xs z-[999] flex flex-col items-center justify-start overflow-y-auto p-4 md:p-8 animate-fade-in">
-          <div className="w-full max-w-xl flex flex-col gap-5 my-2 md:my-6">
+        <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-xs z-[999] flex items-center justify-center overflow-y-auto p-4 md:p-8 animate-fade-in">
+          <div className="w-full max-w-lg flex flex-col gap-4 my-auto">
             {/* Top Navigation Bar */}
             <div className="bg-white border border-slate-200 p-3 px-4 rounded-2xl flex items-center justify-between shadow-lg">
               <button
@@ -944,18 +1033,62 @@ export default function App() {
               </button>
             </div>
 
-            {/* Shareable Caption Card */}
-            <div className="bg-white border border-slate-200 p-5 rounded-2xl flex flex-col gap-3.5 shadow-lg">
-              <div className="flex items-center justify-between gap-2">
-                <h3 className="text-sm font-bold text-slate-900">শেয়ারযোগ্য ক্যাপশন ও লিংক</h3>
-                <span className="text-xs text-slate-500">কপি করে সরাসরি পাঠান</span>
+            {/* Shareable Link & Caption Card */}
+            <div className="bg-white border border-slate-200 p-5 rounded-2xl flex flex-col gap-4 shadow-lg">
+              <div className="flex flex-col gap-2">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-xs font-bold text-slate-900">ভেরিফিকেশন লিংক</span>
+                  <span className="text-xs font-medium text-emerald-700">লিংক প্রস্তুত</span>
+                </div>
+
+                <div className="flex flex-col sm:flex-row gap-2">
+                  <input
+                    type="text"
+                    readOnly
+                    value={shareUrl}
+                    className="flex-1 h-10 bg-slate-50 border border-slate-200 rounded-xl px-3 text-xs font-mono text-slate-800 select-all outline-none"
+                  />
+                  <div className="flex gap-2 shrink-0">
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        await copyTextSafely(shareUrl);
+                        setCopiedLinkOnly(true);
+                        setTimeout(() => setCopiedLinkOnly(false), 2000);
+                      }}
+                      className="flex-1 sm:flex-none min-h-[40px] bg-slate-100 hover:bg-slate-200 text-slate-800 px-3.5 py-2 rounded-xl text-xs font-semibold transition flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap"
+                    >
+                      {copiedLinkOnly ? (
+                        <Check className="w-3.5 h-3.5 text-emerald-600" />
+                      ) : (
+                        <Copy className="w-3.5 h-3.5" />
+                      )}
+                      {copiedLinkOnly ? "কপি হয়েছে" : "লিঙ্ক কপি"}
+                    </button>
+
+                    <a
+                      href={shareUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="flex-1 sm:flex-none min-h-[40px] border border-slate-200 bg-white hover:bg-slate-50 text-slate-800 px-3.5 py-2 rounded-xl text-xs font-semibold transition flex items-center justify-center gap-1.5 whitespace-nowrap"
+                    >
+                      <ExternalLink className="w-3.5 h-3.5" />
+                      খুলুন
+                    </a>
+                  </div>
+                </div>
               </div>
 
-              <div className="bg-slate-50 border border-slate-200 rounded-xl p-4 text-xs sm:text-sm font-medium text-slate-800 whitespace-pre-wrap break-all leading-relaxed select-all">
-                {captionText}
-              </div>
+              <div className="border-t border-slate-200 pt-4 flex flex-col gap-2.5">
+                <div className="flex items-center justify-between gap-2">
+                  <h3 className="text-xs font-bold text-slate-900">সম্পূর্ণ শেয়ারযোগ্য ক্যাপশন</h3>
+                  <span className="text-xs text-slate-500">ক্যাপশন ও লিংক একসাথে</span>
+                </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-12 gap-2">
+                <div className="bg-slate-50 border border-slate-200 rounded-xl p-4 text-xs sm:text-sm font-medium text-slate-800 whitespace-pre-wrap break-all leading-relaxed select-all">
+                  {captionText}
+                </div>
+
                 <button
                   type="button"
                   onClick={async () => {
@@ -963,51 +1096,21 @@ export default function App() {
                     setCopiedCaption(true);
                     setTimeout(() => setCopiedCaption(false), 2000);
                   }}
-                  className="sm:col-span-6 min-h-[44px] bg-[#0E2954] hover:bg-[#0B2042] text-white py-2.5 px-4 rounded-xl text-xs font-bold transition flex items-center justify-center gap-2 cursor-pointer whitespace-nowrap"
+                  className="w-full min-h-[44px] bg-[#0E2954] hover:bg-[#0B2042] text-white py-2.5 px-4 rounded-xl text-xs sm:text-sm font-bold transition flex items-center justify-center gap-2 cursor-pointer whitespace-nowrap"
                 >
                   {copiedCaption ? (
                     <>
                       <CheckCircle className="w-4 h-4 text-emerald-300" />
-                      ক্যাপশন কপি হয়েছে
+                      সম্পূর্ণ ক্যাপশন কপি হয়েছে
                     </>
                   ) : (
                     <>
                       <Copy className="w-4 h-4" />
-                      ক্যাপশন কপি করুন
+                      সম্পূর্ণ ক্যাপশন কপি করুন
                     </>
                   )}
                 </button>
-
-                <button
-                  type="button"
-                  onClick={async () => {
-                    await copyTextSafely(shareUrl);
-                    setCopiedLinkOnly(true);
-                    setTimeout(() => setCopiedLinkOnly(false), 2000);
-                  }}
-                  className="sm:col-span-3 min-h-[44px] bg-slate-100 hover:bg-slate-200 text-slate-800 py-2.5 px-3 rounded-xl text-xs font-semibold transition flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap"
-                >
-                  {copiedLinkOnly ? <Check className="w-3.5 h-3.5 text-emerald-600" /> : <Copy className="w-3.5 h-3.5" />}
-                  {copiedLinkOnly ? "কপিড" : "শুধু লিংক"}
-                </button>
-
-                <a
-                  href={shareUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="sm:col-span-3 min-h-[44px] border border-slate-200 bg-white hover:bg-slate-50 text-slate-800 py-2.5 px-3 rounded-xl text-xs font-semibold transition flex items-center justify-center gap-1.5 whitespace-nowrap"
-                >
-                  <ExternalLink className="w-3.5 h-3.5" />
-                  খুলুন
-                </a>
               </div>
-            </div>
-
-            {/* Formal Invoice Preview inside Modal */}
-            <div className="bg-slate-100 border border-slate-200 rounded-2xl p-4 sm:p-5 overflow-x-auto flex flex-col items-center mb-10">
-              <ScaleWrapper explicitScale={phoneScale}>
-                <InvoicePreview data={invoiceData} verificationUrl={shareUrl || undefined} />
-              </ScaleWrapper>
             </div>
           </div>
         </div>

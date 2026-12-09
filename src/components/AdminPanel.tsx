@@ -21,7 +21,6 @@ import {
   ExternalLink,
   ClipboardPaste,
 } from "lucide-react";
-import { toPng } from "html-to-image";
 
 interface AdminPanelProps {
   initialData: InvoiceData;
@@ -29,6 +28,8 @@ interface AdminPanelProps {
   onSave: () => Promise<string>;
   isSaving: boolean;
   generatedId: string | null;
+  onDownload: () => void;
+  isDownloading: boolean;
 }
 
 export const AdminPanel: React.FC<AdminPanelProps> = ({
@@ -37,12 +38,13 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
   onSave,
   isSaving,
   generatedId,
+  onDownload,
+  isDownloading,
 }) => {
   const [pasteText, setPasteText] = useState("");
   const [parseSuccess, setParseSuccess] = useState(false);
   const [parseError, setParseError] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
-  const [downloading, setDownloading] = useState(false);
   const pasteTextareaRef = useRef<HTMLTextAreaElement>(null);
 
   // TL & TR Management Modal State
@@ -341,40 +343,25 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
     onChange({ ...initialData, date: today });
   };
 
-  const handleDownloadHD = async () => {
-    const element = document.getElementById("invoice-capture-area");
-    if (!element) return;
-
-    setDownloading(true);
-    try {
-      const dataUrl = await toPng(element, {
-        quality: 1.0,
-        pixelRatio: 3,
-        backgroundColor: "#ffffff",
-        width: element.offsetWidth,
-        height: element.offsetHeight,
-        style: {
-          transform: "none",
-          transformOrigin: "top left",
-          borderRadius: "0px",
-        },
-      });
-
-      const link = document.createElement("a");
-      link.download = `${(initialData.name || "activation").replace(/\s+/g, "_")}_invoice.png`;
-      link.href = dataUrl;
-      link.click();
-    } catch (err) {
-      console.error("Failed to generate download image", err);
-    } finally {
-      setDownloading(false);
-    }
-  };
-
-  const handleCopyLink = () => {
+  const handleCopyLink = async () => {
     if (!generatedId) return;
     const shareUrl = `${window.location.origin}/?id=${generatedId}`;
-    navigator.clipboard.writeText(shareUrl);
+    try {
+      if (navigator?.clipboard?.writeText) {
+        await navigator.clipboard.writeText(shareUrl);
+      } else {
+        throw new Error("Clipboard API unavailable");
+      }
+    } catch {
+      const textarea = document.createElement("textarea");
+      textarea.value = shareUrl;
+      textarea.style.position = "fixed";
+      textarea.style.opacity = "0";
+      document.body.appendChild(textarea);
+      textarea.select();
+      document.execCommand("copy");
+      document.body.removeChild(textarea);
+    }
     setCopied(true);
     setTimeout(() => setCopied(false), 2000);
   };
@@ -907,11 +894,11 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
 
           <button
             type="button"
-            onClick={handleDownloadHD}
-            disabled={downloading}
+            onClick={onDownload}
+            disabled={isDownloading}
             className="sm:col-span-5 min-h-[44px] bg-emerald-600 hover:bg-emerald-700 text-white py-2.5 px-4 rounded-xl font-bold text-xs sm:text-sm transition flex items-center justify-center gap-2 disabled:opacity-50 cursor-pointer whitespace-nowrap"
           >
-            {downloading ? (
+            {isDownloading ? (
               <>
                 <RefreshCw className="w-4 h-4 animate-spin" />
                 তৈরি হচ্ছে...
