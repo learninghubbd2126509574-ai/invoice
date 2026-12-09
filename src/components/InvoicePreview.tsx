@@ -1,6 +1,10 @@
 import React from "react";
 import { InvoiceData } from "../types";
-import { InvoicePaymentMark, getPaymentMethodDisplayName } from "./BrandLogos";
+import {
+  InvoicePaymentIcon,
+  getPaymentMethodDisplayName,
+  getPaymentMethodTextClass,
+} from "./BrandLogos";
 import { QRCodeSVG } from "qrcode.react";
 
 interface InvoicePreviewProps {
@@ -103,6 +107,7 @@ export const InvoicePreview: React.FC<InvoicePreviewProps> = ({
   const cleanTxId = (transactionId || "TR-608C9-654").replace(/^#+/, "");
   const cleanWebsite = (companyWebsite || "www.unityearning.com").replace(/^https?:\/\//, "");
   const paymentDisplayName = getPaymentMethodDisplayName(paymentMethod);
+  const paymentTextColorClass = getPaymentMethodTextClass(paymentMethod);
 
   return (
     <div
@@ -558,30 +563,22 @@ export const InvoicePreview: React.FC<InvoicePreviewProps> = ({
           </div>
         </div>
 
-        {/* Card 2: Payment Method (Vibrant Royal Blue Accent) */}
+        {/* Card 2: Payment Method (Method Logo + Name) */}
         <div className="overflow-hidden rounded-xl border border-[#C6D6E8] border-t-2 border-t-[#2563EB] bg-gradient-to-b from-white to-[#F8FAFD] px-3.5 py-3 flex items-center gap-3 shadow-[0_2px_8px_rgba(14,41,84,0.04)]">
-          <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-[#3B82F6] to-[#1D4ED8] text-white flex items-center justify-center shrink-0 shadow-[0_3px_8px_rgba(37,99,235,0.22)]">
-            <svg
-              viewBox="0 0 24 24"
-              className="w-5 h-5 fill-none stroke-current"
-              strokeWidth="2.1"
-              aria-hidden="true"
-            >
-              <rect x="2.5" y="5" width="19" height="14" rx="2.5" />
-              <line x1="2.5" y1="9.5" x2="21.5" y2="9.5" />
-              <line x1="6.5" y1="14.5" x2="10.5" y2="14.5" strokeLinecap="round" />
-              <circle cx="17" cy="14.5" r="1.3" fill="currentColor" stroke="none" />
-            </svg>
-          </div>
+          <InvoicePaymentIcon method={paymentMethod} />
 
           <div className="flex flex-col items-start flex-1 min-w-0">
             <span className="text-[9.5px] font-extrabold text-[#476282] tracking-[0.06em] uppercase leading-none">
               PAYMENT METHOD
             </span>
-            <div className="mt-1 flex items-center max-w-full">
-              <InvoicePaymentMark method={paymentMethod} />
-            </div>
-            <span className="mt-1 text-[9px] font-bold text-[#1E40AF] bg-[#EFF6FF] border border-[#BFDBFE] px-2 py-0.5 rounded-full leading-none whitespace-nowrap">
+            <span
+              className={`mt-1.5 font-black tracking-[-0.02em] leading-none truncate max-w-full ${
+                paymentMethod === "Google pay" ? "text-[16.5px]" : "text-[20px]"
+              } ${paymentTextColorClass}`}
+            >
+              {paymentDisplayName}
+            </span>
+            <span className="mt-1.5 text-[9px] font-bold text-[#1E40AF] bg-[#EFF6FF] border border-[#BFDBFE] px-2 py-0.5 rounded-full leading-none whitespace-nowrap">
               Paid via {paymentDisplayName}
             </span>
           </div>
@@ -752,58 +749,82 @@ export const InvoicePreview: React.FC<InvoicePreviewProps> = ({
             </span>
           </div>
 
-          {/* Left-Aligned Authentic Executive Signature ('J' + cursive autograph) */}
+          {/* Left-Aligned Straight Executive Fountain-Pen Signature (Jihadul Islam) */}
           <div className="mt-2 flex flex-col items-start">
             <svg
-              viewBox="0 0 164 54"
-              className="w-[118px] h-[39px] -ml-2 -mb-0.5 select-none overflow-visible"
+              viewBox="0 0 236 64"
+              className="w-[148px] h-[40px] -mb-0.5 select-none overflow-visible"
               fill="none"
               aria-label="Jihadul Islam Signature"
             >
               <defs>
-                <linearGradient id="adminSigInk" x1="0%" y1="0%" x2="100%" y2="100%">
-                  <stop offset="0%" stopColor="#0A2E6E" />
-                  <stop offset="60%" stopColor="#124596" />
-                  <stop offset="100%" stopColor="#0D367A" />
+                <linearGradient id="adminSigInk" x1="0%" y1="0%" x2="100%" y2="0%">
+                  <stop offset="0%" stopColor="#082458" />
+                  <stop offset="55%" stopColor="#103E8A" />
+                  <stop offset="100%" stopColor="#0A2D6B" />
                 </linearGradient>
               </defs>
 
-              <g transform="rotate(-2.2 76 27)">
-                {/* Clear Handwritten Capital 'J' flowing into fast executive cursive signature */}
+              <g>
+                {/* Continuous cursive 'Jihadul' on level horizontal baseline */}
                 <path
-                  d="M 11 16.5 C 16.5 10.5, 24.5 6.5, 30 7.5 C 31.5 8, 29.2 14.5, 26.2 23.5 C 23.2 32.5, 20.2 41, 17.5 46.5 C 15 51, 9.5 50.5, 9 45 C 8.5 39.5, 14.5 33.5, 26 28.5 C 29.5 27, 32 23, 33.5 21.5 C 34 25, 34.5 28, 36.2 27.8 C 38.8 22, 43 10.5, 45.2 9.8 C 46.5 9.8, 44 20.5, 42.8 28 C 45.2 23.5, 48.5 22.8, 49.8 27.5 C 52 24, 54.8 23.2, 56.5 27.2 C 59 22.8, 63.2 14.8, 65.2 13.2 C 64.2 20.5, 63.5 27.2, 66.8 27.2 C 70 27.2, 73 24.2, 76.2 26.5 C 79.5 28.2, 83.5 25.2, 87.5 22.5"
-                  stroke="url(#adminSigInk)"
-                  strokeWidth="2.05"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                />
-
-                {/* Subtle i-dot */}
-                <circle cx="34.2" cy="15.2" r="1.15" fill="#0E3B82" />
-
-                {/* Second rapid surname stroke + tapering signature tail */}
-                <path
-                  d="M 85.5 27.5 C 88.8 19, 93.2 10.8, 95.8 10.2 C 96.8 10.2, 93.8 21, 92.5 27.8 C 95.2 23.8, 98.5 22.8, 100.2 26.8 C 102.8 23.2, 106.2 16.8, 108.2 15.8 C 107.2 21.8, 107.5 26.8, 111 26.2 C 114.8 25.6, 118.5 24.2, 123.5 24.8 C 129.5 25.4, 139 23.2, 153 19.8"
+                  d="M 16 20 C 24 13, 40 11, 42 16 C 43 21, 33 41, 25 54 C 20 61, 12 59, 13 52 C 14 45, 25 40, 41 38 C 44 35, 46 31, 47 30 C 46 34, 46 38, 49 38 C 53 31, 57 16, 59 13 C 60 12, 57 25, 55 38 C 58 32, 61 29, 63 32 C 64 35, 63 37, 65 38 C 68 32, 71 29, 73 31 C 71 35, 68 38, 70 38 C 72 38, 74 34, 75 31 C 74 35, 74 38, 76 38 C 79 32, 82 29, 84 31 C 82 35, 79 38, 81 38 C 84 34, 87 17, 89 13 C 90 12, 87 26, 85 38 C 87 38, 89 34, 91 31 C 90 35, 90 38, 92 38 C 94 38, 96 34, 97 31 C 96 35, 96 38, 99 38 C 102 32, 106 17, 108 13 C 109 12, 105 26, 103 38 C 104 39, 108 38, 112 36"
                   stroke="url(#adminSigInk)"
                   strokeWidth="1.75"
                   strokeLinecap="round"
                   strokeLinejoin="round"
                 />
 
-                {/* Confident fountain-pen paraph / underline swoosh */}
+                {/* Fountain-pen downstroke pressure accents for 'Jihadul' */}
                 <path
-                  d="M 27 41.5 C 58 36.2, 104 32.8, 148 31.2 C 126 34.8, 97 38.2, 73 40.8"
-                  stroke="#144A9C"
-                  strokeWidth="1.3"
+                  d="M 42 16 C 40 24, 32 41, 25 54"
+                  stroke="url(#adminSigInk)"
+                  strokeWidth="2.4"
+                  strokeLinecap="round"
+                  opacity="0.92"
+                />
+                <path
+                  d="M 59 13 C 58 21, 56 30, 55 38 M 89 13 C 88 21, 86 30, 85 38 M 108 13 C 106 21, 104 30, 103 38"
+                  stroke="url(#adminSigInk)"
+                  strokeWidth="2.15"
+                  strokeLinecap="round"
+                  opacity="0.88"
+                />
+
+                {/* Expressive 'i' dot */}
+                <circle cx="47.5" cy="23" r="1.25" fill="#0B3375" />
+
+                {/* Continuous cursive 'Islam' on level horizontal baseline */}
+                <path
+                  d="M 118 21 C 123 14, 135 12, 138 16 C 139 19, 132 29, 125 39 C 121 43, 116 42, 118 38 C 120 35, 128 36, 134 37 C 138 34, 141 30, 142 29 C 143 32, 146 35, 143 38 C 141 39, 137 38, 138 36 C 140 35, 145 36, 148 35 C 152 27, 156 15, 158 13 C 159 12, 156 25, 153 38 C 156 32, 160 30, 162 32 C 160 36, 156 38, 158 38 C 160 38, 163 34, 165 31 C 164 34, 164 37, 166 38 C 169 31, 172 30, 173 37 C 176 31, 179 30, 180 37 C 183 31, 186 31, 187 36 C 189 38, 204 37, 228 37"
+                  stroke="url(#adminSigInk)"
+                  strokeWidth="1.7"
                   strokeLinecap="round"
                   strokeLinejoin="round"
-                  opacity="0.86"
+                />
+
+                {/* Fountain-pen downstroke pressure accents for 'Islam' */}
+                <path
+                  d="M 138 16 C 135 23, 130 31, 125 39 M 158 13 C 157 21, 155 29, 153 38"
+                  stroke="url(#adminSigInk)"
+                  strokeWidth="2.25"
+                  strokeLinecap="round"
+                  opacity="0.9"
+                />
+
+                {/* Straight horizontal executive underline */}
+                <path
+                  d="M 34 48 Q 128 47.5, 222 48"
+                  stroke="#124596"
+                  strokeWidth="1.3"
+                  strokeLinecap="round"
+                  opacity="0.82"
                 />
               </g>
             </svg>
 
-            <div className="w-[106px] border-t border-[#475569]/70 pt-1">
-              <span className="text-[11.5px] font-extrabold text-[#0E2954] tracking-[0.03em] leading-none block pl-7">
+            <div className="w-[140px] border-t border-[#475569]/70 pt-1">
+              <span className="text-[11.5px] font-extrabold text-[#0E2954] tracking-[0.04em] leading-none block text-center">
                 Admin
               </span>
             </div>

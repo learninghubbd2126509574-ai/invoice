@@ -11,8 +11,6 @@ import {
 } from "./utils/adminStorage";
 import {
   ShieldCheck,
-  Database,
-  HelpCircle,
   Download,
   CheckCircle,
   RefreshCw,
@@ -22,16 +20,8 @@ import {
   ExternalLink,
   ArrowLeft,
   Trash2,
-  User,
-  Mail,
-  Phone,
-  Hash,
-  Users,
-  Award,
-  CreditCard,
-  Calendar,
   Eye,
-  Sparkles,
+  FileText,
 } from "lucide-react";
 import { toPng } from "html-to-image";
 import { supabase } from "./lib/supabase";
@@ -110,7 +100,7 @@ const ScaleWrapper = ({
           overflow: "hidden",
           position: "relative",
         }}
-        className="flex-shrink-0 transition-all duration-200 bg-white shadow-[0_20px_50px_rgba(14,41,84,0.16)] ring-1 ring-slate-200/90"
+        className="flex-shrink-0 transition-all duration-200 bg-white shadow-[0_14px_38px_rgba(14,41,84,0.12)] ring-1 ring-slate-200"
       >
         <div
           ref={innerRef}
@@ -130,10 +120,29 @@ const ScaleWrapper = ({
   );
 };
 
+async function copyTextSafely(text: string) {
+  try {
+    if (navigator?.clipboard?.writeText) {
+      await navigator.clipboard.writeText(text);
+    } else {
+      throw new Error("Clipboard API unavailable");
+    }
+  } catch {
+    const textarea = document.createElement("textarea");
+    textarea.value = text;
+    textarea.style.position = "fixed";
+    textarea.style.opacity = "0";
+    document.body.appendChild(textarea);
+    textarea.select();
+    document.execCommand("copy");
+    document.body.removeChild(textarea);
+  }
+}
+
 export default function App() {
   const [invoiceData, setInvoiceData] = useState<InvoiceData>(() => {
     const initialSettings = getInitialAdminSettingsSync();
-    let savedPaymentMethod: any = "";
+    let savedPaymentMethod: string = "";
     try {
       savedPaymentMethod = localStorage.getItem("last_selected_payment_method") || "";
     } catch (e) {
@@ -141,7 +150,10 @@ export default function App() {
     }
     return {
       ...DEFAULT_INVOICE_DATA,
-      paymentMethod: savedPaymentMethod || DEFAULT_INVOICE_DATA.paymentMethod || "Bkash",
+      paymentMethod:
+        (savedPaymentMethod as InvoiceData["paymentMethod"]) ||
+        DEFAULT_INVOICE_DATA.paymentMethod ||
+        "Bkash",
       teamTrainer: initialSettings.selectedTr || "",
       teamLeader: initialSettings.selectedTl || "",
       date: getTodayFormattedDate(),
@@ -151,7 +163,9 @@ export default function App() {
   const [isSaving, setIsSaving] = useState(false);
   const [generatedId, setGeneratedId] = useState<string | null>(null);
   const [verificationId, setVerificationId] = useState<string | null>(null);
-  const [copied, setCopied] = useState(false);
+  const [copiedCaption, setCopiedCaption] = useState(false);
+  const [copiedLinkOnly, setCopiedLinkOnly] = useState(false);
+  const [mobileTab, setMobileTab] = useState<"editor" | "preview">("editor");
 
   // Verification lookup states
   const [verifiedData, setVerifiedData] = useState<InvoiceData | null>(null);
@@ -184,7 +198,6 @@ export default function App() {
     setShowClearConfirm(false);
     setIsClearing(true);
     try {
-      // Direct Supabase clear (preserves permanent __admin_settings__ row)
       try {
         await supabase
           .from("invoices")
@@ -195,7 +208,6 @@ export default function App() {
         console.warn("Direct Supabase clear warning:", sbClearErr);
       }
 
-      // Backend API clear (if backend running)
       try {
         await fetch("/api/clear-database", {
           method: "POST",
@@ -204,7 +216,7 @@ export default function App() {
         console.warn("Backend API clear warning (normal on static Vercel):", apiErr);
       }
 
-      showToast("ডাটাবেজ ক্লিয়ার হয়েছে! (লোগো ও TL/TR সেভ রাখা হয়েছে)", "success");
+      showToast("ডাটাবেজ ক্লিয়ার হয়েছে (লোগো ও TL/TR সেভ আছে)", "success");
       setInvoiceData((prev) => ({
         ...DEFAULT_INVOICE_DATA,
         paymentMethod: prev.paymentMethod || DEFAULT_INVOICE_DATA.paymentMethod,
@@ -224,7 +236,6 @@ export default function App() {
     }
   };
 
-  // Hydrate permanent logo & selected TL/TR from IndexedDB / Server / Supabase on mount (Admin Dashboard only)
   useEffect(() => {
     if (typeof window !== "undefined" && new URLSearchParams(window.location.search).get("id")) {
       return;
@@ -244,7 +255,6 @@ export default function App() {
     };
   }, []);
 
-  // Check URL query parameters for verification ID (?id=...)
   useEffect(() => {
     if (typeof window !== "undefined") {
       const searchParams = new URLSearchParams(window.location.search);
@@ -256,7 +266,6 @@ export default function App() {
     }
   }, []);
 
-  // Fetch verified invoice directly from Supabase (works on Vercel & everywhere)
   const fetchVerifiedInvoice = async (id: string) => {
     setIsLookupLoading(true);
     setLookupError(null);
@@ -268,12 +277,11 @@ export default function App() {
           setVerifiedData(decodedData);
           setIsLookupLoading(false);
           return;
-        } catch (e) {
+        } catch {
           throw new Error("ভুল বা ইনভ্যালিড লিংক ডাটা!");
         }
       }
 
-      // 1. Query Supabase directly from browser (crucial for Vercel static deployment)
       try {
         const { data, error } = await supabase
           .from("invoices")
@@ -282,7 +290,6 @@ export default function App() {
           .maybeSingle();
 
         if (data && !error) {
-          console.log("Successfully fetched invoice from Supabase on client:", id);
           setVerifiedData(data as InvoiceData);
           setIsLookupLoading(false);
           return;
@@ -291,7 +298,6 @@ export default function App() {
         console.warn("Direct Supabase fetch error, trying backend fallback:", sbError);
       }
 
-      // 2. Fallback to Express backend if running
       try {
         const response = await fetch(`/api/invoices/${id}`);
         if (response.ok) {
@@ -313,16 +319,15 @@ export default function App() {
     }
   };
 
-  // Save invoice to Supabase directly and backend API
   const handleSaveInvoice = async (): Promise<string> => {
     setIsSaving(true);
     try {
-      // Generate clean, short ID (e.g. UE4845156 or INV782391)
-      const cleanShortCode = invoiceData.referralCode && invoiceData.referralCode.trim().length > 3
-        ? invoiceData.referralCode.trim()
-        : Math.floor(100000 + Math.random() * 900000).toString();
+      const cleanShortCode =
+        invoiceData.referralCode && invoiceData.referralCode.trim().length > 3
+          ? invoiceData.referralCode.trim()
+          : Math.floor(100000 + Math.random() * 900000).toString();
       const uniqueId = `UE${cleanShortCode}`;
-      
+
       const updatedData = {
         ...invoiceData,
         id: uniqueId,
@@ -330,14 +335,10 @@ export default function App() {
         createdAt: new Date().toISOString(),
       };
 
-      let savedDirectly = false;
-
-      // 1. Direct Supabase save from browser (ensures Vercel saves work seamlessly)
       try {
         let res = await supabase.from("invoices").upsert(updatedData);
 
         if (res.error && (res.error.code === "PGRST204" || res.error.message?.includes("Could not find the"))) {
-          console.warn("Supabase schema column missing, stripping and retrying...", res.error.message);
           const sanitizedPayload = { ...updatedData };
           const match = res.error.message.match(/Could not find the '([^']+)' column/);
           if (match && match[1]) {
@@ -345,50 +346,35 @@ export default function App() {
           } else {
             delete (sanitizedPayload as any).avatarUrl;
           }
-          res = await supabase.from("invoices").upsert(sanitizedPayload);
-        }
-
-        if (!res.error) {
-          savedDirectly = true;
-          console.log("Direct client save to Supabase succeeded!");
-        } else {
-          console.warn("Direct Supabase save warning:", res.error);
+          await supabase.from("invoices").upsert(sanitizedPayload);
         }
       } catch (sbError) {
         console.warn("Direct Supabase save error:", sbError);
       }
 
-      // 2. Also save to backend API if Express backend is running
       try {
-        const response = await fetch("/api/invoices", {
+        await fetch("/api/invoices", {
           method: "POST",
           headers: {
             "Content-Type": "application/json",
           },
           body: JSON.stringify(updatedData),
         });
-
-        if (response.ok) {
-          savedDirectly = true;
-        }
       } catch (apiError) {
         console.warn("Backend API not reachable (normal on static Vercel):", apiError);
-      }
-
-      if (!savedDirectly) {
-        console.warn("Could not confirm direct write, continuing with verified local preview.");
       }
 
       setGeneratedId(uniqueId);
       setInvoiceData(updatedData);
       setIsSaving(false);
-      showToast("ইনভয়েস সফলভাবে সেভ হয়েছে ও শর্ট লিঙ্ক তৈরি হয়েছে!", "success");
+      showToast("ইনভয়েস সেভ হয়েছে ও শেয়ার লিঙ্ক তৈরি হয়েছে", "success");
       return uniqueId;
     } catch (err) {
       console.warn("Save issue:", err);
-      const cleanShortCode = invoiceData.referralCode && invoiceData.referralCode.trim().length > 3
-        ? invoiceData.referralCode.trim()
-        : Math.floor(100000 + Math.random() * 900000).toString();
+      const cleanShortCode =
+        invoiceData.referralCode && invoiceData.referralCode.trim().length > 3
+          ? invoiceData.referralCode.trim()
+          : Math.floor(100000 + Math.random() * 900000).toString();
       const uniqueId = `UE${cleanShortCode}`;
       const updatedData = {
         ...invoiceData,
@@ -399,7 +385,7 @@ export default function App() {
       setGeneratedId(uniqueId);
       setInvoiceData(updatedData);
       setIsSaving(false);
-      showToast("ইনভয়েস লিঙ্ক প্রস্তুত হয়েছে!", "success");
+      showToast("ইনভয়েস লিঙ্ক প্রস্তুত হয়েছে", "success");
       return uniqueId;
     }
   };
@@ -439,319 +425,401 @@ export default function App() {
     }
   };
 
-  // --- RENDER 1: VERIFICATION PORTAL VIEW (?id=...) ---
-  // The user requested: "এখানে যে ডাউনলোড অপশনটা দিছে এখানে দেওয়ার দরকার নেই এখানে ডাটা গুলো দেখা যাবে"
+  // --- RENDER 1: OFFICIAL VERIFICATION PORTAL VIEW (?id=...) ---
   if (verificationId) {
-    return (
-      <div className="min-h-screen bg-gradient-to-br from-[#0A192F] via-[#0F2847] to-[#0A192F] py-8 px-4 text-white flex flex-col items-center justify-center font-sans">
-        <div className="w-full max-w-xl flex flex-col items-center gap-6">
-          {/* Top Logo and verification banner */}
-          <div className="flex flex-col items-center text-center gap-2">
-            <div className="relative">
-              <div className="absolute inset-0 bg-blue-500/20 blur-xl rounded-full"></div>
-              <div className="relative w-14 h-14 rounded-2xl bg-gradient-to-tr from-[#0F4C81] to-[#1E3A8A] border-2 border-[#C59B3F]/70 flex items-center justify-center shadow-lg">
-                <ShieldCheck className="w-7 h-7 text-[#C59B3F]" />
-              </div>
-            </div>
-            <div>
-              <h1 className="text-xl font-black tracking-tight text-white flex items-center gap-2 justify-center">
-                অফিসিয়াল অ্যাকাউন্ট ভেরিফিকেশন রিপোর্ট
-              </h1>
-              <p className="text-[11px] text-sky-300/80 font-bold uppercase tracking-widest mt-0.5">
-                Official E-Learning Platform Verification Portal
-              </p>
-            </div>
-          </div>
+    const cleanLeaderName =
+      !verifiedData?.teamLeader || verifiedData.teamLeader === "N/A"
+        ? null
+        : verifiedData.teamLeader.trim().replace(/^tl\s+/i, "");
 
-          {/* LOADING STATE */}
+    const cleanTrainerName =
+      !verifiedData?.teamTrainer || verifiedData.teamTrainer === "N/A"
+        ? null
+        : verifiedData.teamTrainer.trim().replace(/^tr\s+/i, "");
+
+    return (
+      <div className="min-h-screen bg-[#F6F8FB] text-slate-900 font-sans flex flex-col">
+        {/* Compact Top Bar */}
+        <header className="bg-white border-b border-slate-200 sticky top-0 z-30">
+          <div className="max-w-5xl mx-auto px-4 sm:px-6 h-14 flex items-center justify-between gap-4">
+            <div className="flex items-center gap-2.5 min-w-0">
+              {verifiedData?.logoUrl ? (
+                <img
+                  src={verifiedData.logoUrl}
+                  alt={verifiedData.companyName}
+                  className="w-8 h-8 rounded-full object-contain border border-slate-200 bg-white shrink-0"
+                  referrerPolicy="no-referrer"
+                />
+              ) : (
+                <div className="w-8 h-8 rounded-lg bg-[#0E2954] text-white flex items-center justify-center shrink-0">
+                  <ShieldCheck className="w-4 h-4" />
+                </div>
+              )}
+              <span className="font-bold text-sm sm:text-base text-slate-900 truncate whitespace-nowrap">
+                {verifiedData?.companyName || "Unity Earning"}
+              </span>
+            </div>
+
+            <span className="text-xs font-medium text-slate-500 whitespace-nowrap shrink-0">
+              Account Verification
+            </span>
+          </div>
+        </header>
+
+        <main className="flex-1 w-full max-w-5xl mx-auto px-4 sm:px-6 py-6 sm:py-10 flex flex-col items-center">
+          {/* Loading State */}
           {isLookupLoading && (
-            <div className="bg-slate-900/90 border border-slate-800 rounded-3xl p-10 flex flex-col items-center justify-center gap-4 text-center max-w-md shadow-2xl relative overflow-hidden w-full">
-              <div className="absolute top-0 left-0 right-0 h-1 bg-gradient-to-r from-blue-500 via-amber-400 to-indigo-500 animate-pulse"></div>
-              <RefreshCw className="w-10 h-10 text-amber-400 animate-spin" />
+            <div className="w-full max-w-md bg-white border border-slate-200 rounded-2xl p-8 flex flex-col items-center justify-center gap-3 text-center my-10">
+              <RefreshCw className="w-7 h-7 text-[#0E2954] animate-spin" />
               <div>
-                <h3 className="font-bold text-base text-slate-100">ডাটাবেজে সার্চ হচ্ছে...</h3>
-                <p className="text-xs text-slate-400 mt-1">অনুগ্রহ করে কয়েক সেকেন্ড অপেক্ষা করুন, তথ্য যাচাই করা হচ্ছে।</p>
+                <h2 className="font-bold text-base text-slate-900">তথ্য যাচাই করা হচ্ছে</h2>
+                <p className="text-xs text-slate-500 mt-1">অনুগ্রহ করে কয়েক সেকেন্ড অপেক্ষা করুন।</p>
               </div>
             </div>
           )}
 
-          {/* ERROR / NOT FOUND STATE */}
+          {/* Error State */}
           {lookupError && (
-            <div className="bg-slate-900/90 border border-red-950/40 rounded-3xl p-10 flex flex-col items-center justify-center gap-4 text-center max-w-md shadow-2xl relative overflow-hidden w-full">
-              <div className="absolute top-0 left-0 right-0 h-1 bg-red-600"></div>
-              <div className="w-14 h-14 rounded-full bg-red-500/10 border border-red-500/30 flex items-center justify-center text-red-400">
-                <AlertCircle className="w-8 h-8" />
+            <div className="w-full max-w-md bg-white border border-slate-200 rounded-2xl p-8 flex flex-col items-center justify-center gap-4 text-center my-10">
+              <div className="w-12 h-12 rounded-full bg-red-50 border border-red-200 flex items-center justify-center text-red-600">
+                <AlertCircle className="w-6 h-6" />
               </div>
               <div>
-                <h3 className="font-extrabold text-lg text-slate-100">রেকর্ডটি পাওয়া যায়নি!</h3>
-                <p className="text-xs text-slate-400 mt-2 leading-relaxed">{lookupError}</p>
+                <h2 className="font-bold text-base text-slate-900">রেকর্ডটি পাওয়া যায়নি</h2>
+                <p className="text-xs text-slate-500 mt-1.5 leading-relaxed">{lookupError}</p>
               </div>
               <a
                 href="/"
-                className="mt-2 bg-slate-800 hover:bg-slate-700 text-white font-bold py-2 px-6 rounded-xl text-xs transition"
+                className="min-h-[40px] inline-flex items-center justify-center bg-[#0E2954] hover:bg-[#0B2042] text-white font-semibold py-2 px-5 rounded-xl text-xs transition whitespace-nowrap"
               >
-                মূল পাতায় ফিরে যান
+                মূল পাতায় ফিরে যান
               </a>
             </div>
           )}
 
-          {/* VERIFIED SUCCESS DATA VIEW (NO DOWNLOAD BUTTON AS REQUESTED) */}
+          {/* Verified Account Sheet */}
           {verifiedData && !isLookupLoading && (
-            <div className="flex flex-col items-center gap-5 w-full animate-fade-in-up">
-              {/* Top Verified Header Status Ribbon */}
-              <div className="w-full bg-gradient-to-r from-emerald-950/80 via-[#0B2545]/90 to-emerald-950/80 border border-emerald-500/40 p-4 rounded-3xl flex items-center justify-between shadow-xl">
-                <div className="flex items-center gap-3">
-                  <div className="w-10 h-10 rounded-full bg-emerald-500 flex items-center justify-center text-white shadow-md shadow-emerald-500/20 flex-shrink-0">
-                    <Check className="w-6 h-6 stroke-[3]" />
-                  </div>
-                  <div className="flex flex-col">
-                    <span className="text-sm font-black text-white">অ্যাকাউন্ট ভেরিফায়েড ও সক্রিয়</span>
-                    <span className="text-[10px] text-emerald-400 font-bold uppercase tracking-wider">
-                      Official Active Member ID
-                    </span>
-                  </div>
-                </div>
-                <div className="bg-emerald-500/20 border border-emerald-500/50 text-emerald-300 text-xs font-black px-3 py-1 rounded-full flex items-center gap-1.5 shadow-sm">
-                  <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
-                  ACTIVE
-                </div>
-              </div>
-
-              {/* Complete Professional Details Card */}
-              <div className="w-full bg-slate-900/95 border border-slate-800/90 rounded-[2rem] p-6 shadow-2xl relative overflow-hidden backdrop-blur-md">
-                <div className="absolute -top-24 -right-24 w-48 h-48 bg-amber-500/10 rounded-full blur-3xl pointer-events-none"></div>
-                <div className="absolute -bottom-24 -left-24 w-48 h-48 bg-blue-500/10 rounded-full blur-3xl pointer-events-none"></div>
-
-                {/* Company Branding & Logo */}
-                <div className="relative z-10 flex items-center justify-between border-b border-slate-800 pb-4 mb-4">
-                  <div className="flex items-center gap-3">
-                    {verifiedData.logoUrl ? (
-                      <img
-                        src={verifiedData.logoUrl}
-                        alt="Logo"
-                        className="w-14 h-14 object-contain rounded-2xl border border-[#C59B3F]/40 bg-white p-1 shadow-md"
-                        referrerPolicy="no-referrer"
-                      />
-                    ) : (
-                      <div className="w-14 h-14 rounded-2xl bg-gradient-to-tr from-[#0F4C81] to-[#1E3A8A] flex items-center justify-center shadow-md border-2 border-[#C59B3F]">
-                        <ShieldCheck className="w-8 h-8 text-[#C59B3F]" />
-                      </div>
-                    )}
-                    <div>
-                      <h2 className="text-lg font-black text-white tracking-wide">
-                        {verifiedData.companyName.toUpperCase()}
-                      </h2>
-                      <span className="text-[11px] text-sky-400 font-extrabold tracking-wider">
-                        E-LEARNING PLATFORM
-                      </span>
+            <div
+              className={`w-full grid gap-6 items-start ${
+                showFullGraphicReceipt ? "lg:grid-cols-12" : "max-w-2xl"
+              }`}
+            >
+              {/* Primary Verification Details Card (Single Surface, Zero Nested Cards) */}
+              <div
+                className={`${
+                  showFullGraphicReceipt ? "lg:col-span-7" : "w-full"
+                } bg-white border border-slate-200 rounded-2xl overflow-hidden divide-y divide-slate-200`}
+              >
+                {/* 1. Verified Banner Strip */}
+                <div className="px-5 py-4 bg-[#F3FBF7] flex items-center justify-between gap-3">
+                  <div className="flex items-center gap-3 min-w-0">
+                    <div className="w-9 h-9 rounded-full bg-emerald-600 flex items-center justify-center text-white shrink-0">
+                      <Check className="w-5 h-5 stroke-[2.75]" />
+                    </div>
+                    <div className="min-w-0">
+                      <h1 className="text-sm sm:text-base font-bold text-slate-900 leading-tight truncate">
+                        অ্যাকাউন্ট ভেরিফায়েড ও সক্রিয়
+                      </h1>
+                      <p className="text-xs text-slate-600 mt-0.5 truncate">
+                        অফিসিয়াল অ্যাক্টিভ মেম্বার রেকর্ড
+                      </p>
                     </div>
                   </div>
 
-                  <div className="text-right">
-                    <span className="text-[10px] text-slate-400 font-bold uppercase tracking-wider block">তারিখ</span>
-                    <span className="text-xs text-amber-300 font-black flex items-center gap-1 justify-end mt-0.5">
-                      <Calendar className="w-3 h-3" />
+                  <span className="inline-flex items-center gap-1 text-xs font-bold text-emerald-700 tracking-wide uppercase whitespace-nowrap shrink-0">
+                    <CheckCircle className="w-3.5 h-3.5" />
+                    ACTIVE
+                  </span>
+                </div>
+
+                {/* 2. Company Brand & Date Row */}
+                <div className="px-5 py-4 flex items-center justify-between gap-4">
+                  <div className="flex items-center gap-3 min-w-0">
+                    {verifiedData.logoUrl ? (
+                      <img
+                        src={verifiedData.logoUrl}
+                        alt={verifiedData.companyName}
+                        className="w-11 h-11 rounded-full object-contain border border-slate-200 bg-white p-0.5 shrink-0"
+                        referrerPolicy="no-referrer"
+                      />
+                    ) : (
+                      <div className="w-11 h-11 rounded-xl bg-[#0E2954] text-white flex items-center justify-center shrink-0">
+                        <ShieldCheck className="w-6 h-6" />
+                      </div>
+                    )}
+                    <div className="min-w-0">
+                      <h2 className="text-base font-bold text-slate-900 leading-tight truncate">
+                        {verifiedData.companyName}
+                      </h2>
+                      <p className="text-xs font-medium text-slate-500 mt-0.5 truncate">
+                        E-Learning Platform
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="text-right shrink-0">
+                    <span className="text-[11px] font-medium text-slate-500 block leading-none">
+                      তারিখ
+                    </span>
+                    <span className="text-xs sm:text-sm font-bold text-slate-900 tabular-nums mt-1 block whitespace-nowrap">
                       {verifiedData.date}
                     </span>
                   </div>
                 </div>
 
-                {/* 1. Student / Member Info Rows */}
-                <div className="relative z-10 flex flex-col divide-y divide-slate-800/70">
-                  <div className="flex justify-between items-center py-2.5">
-                    <span className="text-slate-400 font-bold text-xs flex items-center gap-2">
-                      <User className="w-3.5 h-3.5 text-sky-400" />
-                      শিক্ষার্থীর নাম (ID Holder)
+                {/* 3. Financial & Payment 3-Column Strip */}
+                <div className="grid grid-cols-3 divide-x divide-slate-200">
+                  <div className="px-3 sm:px-5 py-3.5 flex flex-col justify-center">
+                    <span className="text-[11px] font-medium text-slate-500 leading-none">
+                      মোট পেমেন্ট
                     </span>
-                    <span className="text-white font-black text-sm text-right">{verifiedData.name || "-"}</span>
-                  </div>
-
-                  <div className="flex justify-between items-center py-2.5">
-                    <span className="text-slate-400 font-bold text-xs flex items-center gap-2">
-                      <Mail className="w-3.5 h-3.5 text-sky-400" />
-                      ইমেইল (Email ID)
-                    </span>
-                    <span className="text-slate-200 font-bold text-xs text-right break-all">
-                      {verifiedData.email || "-"}
-                    </span>
-                  </div>
-
-                  <div className="flex justify-between items-center py-2.5">
-                    <span className="text-slate-400 font-bold text-xs flex items-center gap-2">
-                      <Phone className="w-3.5 h-3.5 text-sky-400" />
-                      ফোন নাম্বার (Phone)
-                    </span>
-                    <span className="text-slate-200 font-bold text-xs text-right">{verifiedData.phone || "-"}</span>
-                  </div>
-
-                  <div className="flex justify-between items-center py-2.5">
-                    <span className="text-slate-400 font-bold text-xs flex items-center gap-2">
-                      <Hash className="w-3.5 h-3.5 text-sky-400" />
-                      স্টুডেন্ট আইডি (Student ID)
-                    </span>
-                    <span className="text-amber-300 font-mono font-black text-xs text-right">
-                      {verifiedData.referralCode || "-"}
-                    </span>
-                  </div>
-
-                  <div className="flex justify-between items-center py-2.5">
-                    <span className="text-slate-400 font-bold text-xs flex items-center gap-2">
-                      <Users className="w-3.5 h-3.5 text-sky-400" />
-                      টিম কোড (Team Code)
-                    </span>
-                    <span className="text-sky-300 font-mono font-black text-xs text-right">
-                      {verifiedData.teamCode || "-"}
-                    </span>
-                  </div>
-
-                  {/* Team Leader (TL) */}
-                  <div className="flex justify-between items-center py-2.5 bg-blue-950/20 px-2 rounded-xl">
-                    <span className="text-amber-300 font-black text-xs flex items-center gap-2">
-                      <Award className="w-3.5 h-3.5 text-amber-400" />
-                      টিম লিডার (Team Leader - TL)
-                    </span>
-                    <span className="text-white font-black text-xs text-right">
-                      {verifiedData.teamLeader || "N/A"}
-                    </span>
-                  </div>
-
-                  {/* Team Trainer (TR) */}
-                  <div className="flex justify-between items-center py-2.5 bg-blue-950/20 px-2 rounded-xl">
-                    <span className="text-amber-300 font-black text-xs flex items-center gap-2">
-                      <Sparkles className="w-3.5 h-3.5 text-amber-400" />
-                      টিম ট্রেনার (Team Trainer - TR)
-                    </span>
-                    <span className="text-white font-black text-xs text-right">
-                      {verifiedData.teamTrainer || "N/A"}
-                    </span>
-                  </div>
-
-                  {/* Financial Details */}
-                  <div className="flex justify-between items-center py-2.5">
-                    <span className="text-slate-400 font-bold text-xs flex items-center gap-2">
-                      <CreditCard className="w-3.5 h-3.5 text-emerald-400" />
-                      ক্যাশব্যাক (Cashback Received)
-                    </span>
-                    <span className="text-emerald-400 font-black text-sm text-right">
-                      ৳{verifiedData.cashback}
-                    </span>
-                  </div>
-
-                  <div className="flex justify-between items-center py-2.5">
-                    <span className="text-slate-400 font-bold text-xs flex items-center gap-2">
-                      <CreditCard className="w-3.5 h-3.5 text-emerald-400" />
-                      মোট পেমেন্ট (Amount Paid)
-                    </span>
-                    <span className="text-amber-400 font-black text-sm text-right">
+                    <span className="text-base sm:text-lg font-extrabold text-[#0E2954] tabular-nums mt-1.5 leading-none">
                       ৳{verifiedData.amountPaid}
                     </span>
                   </div>
 
-                  <div className="flex justify-between items-center py-2.5">
-                    <span className="text-slate-400 font-bold text-xs flex items-center gap-2">
-                      পেমেন্ট মেথড (Payment Method)
+                  <div className="px-3 sm:px-5 py-3.5 flex flex-col justify-center">
+                    <span className="text-[11px] font-medium text-slate-500 leading-none">
+                      ক্যাশব্যাক
                     </span>
-                    <div className="flex items-center gap-2">
-                      <PaymentMethodLogo method={verifiedData.paymentMethod} className="h-6" />
-                      <span className="text-slate-100 font-bold text-xs">{verifiedData.paymentMethod}</span>
-                    </div>
+                    <span className="text-base sm:text-lg font-extrabold text-emerald-700 tabular-nums mt-1.5 leading-none">
+                      ৳{verifiedData.cashback}
+                    </span>
                   </div>
 
-                  <div className="flex justify-between items-center py-2.5">
-                    <span className="text-slate-400 font-bold text-xs">ট্রানজেকশন আইডি (TxID)</span>
-                    <span className="text-slate-200 font-mono font-bold text-xs text-right">
+                  <div className="px-3 sm:px-5 py-3.5 flex flex-col justify-center min-w-0">
+                    <span className="text-[11px] font-medium text-slate-500 leading-none">
+                      পেমেন্ট মেথড
+                    </span>
+                    <div className="mt-1.5 flex items-center min-w-0">
+                      <PaymentMethodLogo method={verifiedData.paymentMethod} className="h-5" />
+                    </div>
+                  </div>
+                </div>
+
+                {/* 4. Structured Account Ledger */}
+                <div className="divide-y divide-slate-100">
+                  <div className="px-5 py-3 flex items-center justify-between gap-4">
+                    <span className="text-xs font-medium text-slate-500 shrink-0">
+                      শিক্ষার্থীর নাম
+                    </span>
+                    <span className="text-sm font-bold text-slate-900 text-right truncate">
+                      {verifiedData.name || "-"}
+                    </span>
+                  </div>
+
+                  <div className="px-5 py-3 flex items-center justify-between gap-4">
+                    <span className="text-xs font-medium text-slate-500 shrink-0">
+                      ইমেইল (Email)
+                    </span>
+                    <span className="text-xs sm:text-sm font-semibold text-slate-800 text-right break-all">
+                      {verifiedData.email || "-"}
+                    </span>
+                  </div>
+
+                  <div className="px-5 py-3 flex items-center justify-between gap-4">
+                    <span className="text-xs font-medium text-slate-500 shrink-0">
+                      ফোন নাম্বার
+                    </span>
+                    <span className="text-xs sm:text-sm font-semibold text-slate-900 tabular-nums text-right whitespace-nowrap">
+                      {verifiedData.phone || "-"}
+                    </span>
+                  </div>
+
+                  <div className="px-5 py-3 flex items-center justify-between gap-4">
+                    <span className="text-xs font-medium text-slate-500 shrink-0">
+                      স্টুডেন্ট আইডি
+                    </span>
+                    <span className="text-xs sm:text-sm font-mono font-bold text-[#0E2954] tabular-nums text-right whitespace-nowrap">
+                      {verifiedData.referralCode || "-"}
+                    </span>
+                  </div>
+
+                  <div className="px-5 py-3 flex items-center justify-between gap-4">
+                    <span className="text-xs font-medium text-slate-500 shrink-0">
+                      টিম কোড
+                    </span>
+                    <span className="text-xs sm:text-sm font-mono font-bold text-slate-900 tabular-nums text-right whitespace-nowrap">
+                      {verifiedData.teamCode || "-"}
+                    </span>
+                  </div>
+
+                  <div className="px-5 py-3 flex items-center justify-between gap-4">
+                    <span className="text-xs font-medium text-slate-500 shrink-0">
+                      টিম লিডার
+                    </span>
+                    {cleanLeaderName ? (
+                      <span className="inline-flex items-center gap-2 min-w-0">
+                        <span className="text-[10px] font-bold uppercase px-1.5 py-0.5 rounded bg-[#2563EB] text-white shrink-0">
+                          TL
+                        </span>
+                        <span className="text-xs sm:text-sm font-bold text-slate-900 truncate">
+                          {cleanLeaderName}
+                        </span>
+                      </span>
+                    ) : (
+                      <span className="text-xs font-semibold text-slate-400">N/A</span>
+                    )}
+                  </div>
+
+                  <div className="px-5 py-3 flex items-center justify-between gap-4">
+                    <span className="text-xs font-medium text-slate-500 shrink-0">
+                      টিম ট্রেনার
+                    </span>
+                    {cleanTrainerName ? (
+                      <span className="inline-flex items-center gap-2 min-w-0">
+                        <span className="text-[10px] font-bold uppercase px-1.5 py-0.5 rounded bg-[#16A34A] text-white shrink-0">
+                          TR
+                        </span>
+                        <span className="text-xs sm:text-sm font-bold text-slate-900 truncate">
+                          {cleanTrainerName}
+                        </span>
+                      </span>
+                    ) : (
+                      <span className="text-xs font-semibold text-slate-400">N/A</span>
+                    )}
+                  </div>
+
+                  <div className="px-5 py-3 flex items-center justify-between gap-4">
+                    <span className="text-xs font-medium text-slate-500 shrink-0">
+                      ট্রানজেকশন আইডি
+                    </span>
+                    <span className="text-xs sm:text-sm font-mono font-semibold text-slate-800 tabular-nums text-right whitespace-nowrap">
                       #{verifiedData.transactionId}
                     </span>
                   </div>
 
-                  <div className="flex justify-between items-center py-2.5">
-                    <span className="text-slate-400 font-bold text-xs">ভেরিফিকেশন আইডি</span>
-                    <span className="text-slate-300 font-mono text-[11px] text-right truncate max-w-[200px]">
+                  <div className="px-5 py-3 flex items-center justify-between gap-4">
+                    <span className="text-xs font-medium text-slate-500 shrink-0">
+                      ভেরিফিকেশন আইডি
+                    </span>
+                    <span className="text-xs font-mono font-semibold text-slate-600 tabular-nums text-right truncate max-w-[200px]">
                       {verifiedData.id}
                     </span>
                   </div>
                 </div>
 
-                {/* Bengali encouragement message */}
-                <div className="mt-5 bg-emerald-950/40 border border-emerald-500/30 p-3.5 rounded-2xl text-center">
-                  <p className="text-xs font-black text-emerald-300 leading-relaxed">
-                    🎉 {verifiedData.companyName} ই-লার্নিং প্ল্যাটফর্মে আপনাকে স্বাগতম। আপনার অ্যাকাউন্টটি সফলভাবে সক্রিয় করা হয়েছে।
+                {/* 5. Footer Confirmation & Graphical Receipt Toggle */}
+                <div className="px-5 py-4 bg-slate-50/70 flex flex-col gap-3">
+                  <p className="text-xs font-medium text-slate-600 leading-relaxed text-center">
+                    {verifiedData.companyName} ই-লার্নিং প্ল্যাটফর্মে আপনাকে স্বাগতম। আপনার অ্যাকাউন্টটি সফলভাবে সক্রিয় করা হয়েছে।
                   </p>
+
+                  <button
+                    type="button"
+                    onClick={() => setShowFullGraphicReceipt(!showFullGraphicReceipt)}
+                    className="w-full min-h-[44px] flex items-center justify-center gap-2 bg-[#0E2954] hover:bg-[#0B2042] text-white px-4 py-2.5 rounded-xl text-xs sm:text-sm font-semibold transition cursor-pointer whitespace-nowrap"
+                  >
+                    <Eye className="w-4 h-4" />
+                    {showFullGraphicReceipt ? "গ্রাফিক্যাল ইনভয়েস বন্ধ করুন" : "অফিসিয়াল গ্রাফিক্যাল ইনভয়েস দেখুন"}
+                  </button>
                 </div>
               </div>
 
-              {/* Optional Visual Preview Toggle Button */}
-              <button
-                type="button"
-                onClick={() => setShowFullGraphicReceipt(!showFullGraphicReceipt)}
-                className="flex items-center gap-2 bg-slate-800/80 hover:bg-slate-800 border border-slate-700/80 text-slate-300 hover:text-white px-4 py-2 rounded-xl text-xs font-bold transition active:scale-95 cursor-pointer"
-              >
-                <Eye className="w-4 h-4 text-sky-400" />
-                {showFullGraphicReceipt ? "গ্রাফিক্যাল ইনভয়েস বন্ধ করুন" : "অফিসিয়াল গ্রাফিক্যাল ইনভয়েস দেখুন"}
-              </button>
-
-              {/* Full Graphic Invoice (Shown only if toggled) */}
+              {/* Optional Graphical Invoice Preview (Shown when toggled) */}
               {showFullGraphicReceipt && (
-                <div className="w-full flex justify-center mt-2 animate-fade-in">
-                  <ScaleWrapper maxWidth={420}>
-                    <InvoicePreview data={verifiedData} isSharedPage={true} />
-                  </ScaleWrapper>
+                <div className="lg:col-span-5 w-full flex flex-col items-center gap-3 animate-fade-in">
+                  <div className="w-full bg-white border border-slate-200 rounded-2xl p-3 sm:p-4 flex flex-col items-center overflow-x-auto">
+                    <ScaleWrapper maxWidth={400}>
+                      <InvoicePreview data={verifiedData} isSharedPage={true} />
+                    </ScaleWrapper>
+                  </div>
                 </div>
               )}
             </div>
           )}
+        </main>
 
-          {/* Footer branding lookup */}
-          <span className="text-[10px] text-slate-500 font-bold tracking-widest uppercase mt-4">
-            SECURE VERIFICATION SHIELD © 2026
-          </span>
-        </div>
+        <footer className="py-5 text-center text-xs text-slate-400">
+          {verifiedData?.companyName || "Unity Earning"} · Official Account Verification
+        </footer>
       </div>
     );
   }
 
-  // --- RENDER 2: ADMIN CREATOR DASHBOARD VIEW ---
+  // --- RENDER 2: ADMIN CREATOR STUDIO ---
+  const shareUrl = generatedId
+    ? `${typeof window !== "undefined" ? window.location.href.split("?")[0] : ""}?id=${generatedId}`
+    : "";
+  const companyLabel = (invoiceData.companyName || "Unity Earning").trim();
+  const captionText = `🎉 অভিনন্দন! ${companyLabel} Platform-এ আপনার অ্যাকাউন্ট সফলভাবে অ্যাক্টিভ হয়েছে।\n\nবিস্তারিত দেখুন:\n${shareUrl}`;
+
   return (
-    <div className="min-h-screen bg-slate-50 text-slate-800 font-sans pb-16">
-      {/* Top Professional App Header */}
-      <header className="bg-white border-b border-slate-200/80 py-4 px-6 sticky top-0 z-50 shadow-sm backdrop-blur-md">
-        <div className="max-w-7xl mx-auto flex justify-between items-center">
-          <div className="flex items-center gap-2.5">
-            <div className="w-9 h-9 rounded-xl bg-gradient-to-tr from-blue-600 to-indigo-600 flex items-center justify-center text-white shadow-md">
-              <ShieldCheck className="w-5 h-5" />
+    <div className="min-h-screen bg-[#F6F8FB] text-slate-900 font-sans pb-16">
+      {/* Strict 3-Zone Top Bar */}
+      <header className="bg-white border-b border-slate-200 sticky top-0 z-40">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 h-14 flex items-center justify-between gap-4 sm:gap-8">
+          {/* Zone 1: Single-line Brand Title */}
+          <a href="/" className="flex items-center gap-2.5 whitespace-nowrap shrink-0">
+            <div className="w-8 h-8 rounded-lg bg-[#0E2954] text-white flex items-center justify-center shrink-0">
+              <ShieldCheck className="w-4 h-4" />
             </div>
-            <div>
-              <h1 className="font-black text-[15px] tracking-tight text-slate-900">E-LEARNING ACTIVATION PANEL</h1>
-              <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest leading-none mt-0.5">
-                Payment Receipt & TL/TR Management
-              </p>
+            <span className="font-bold text-sm sm:text-base tracking-tight text-slate-900">
+              Unity Invoice Studio
+            </span>
+          </a>
+
+          {/* Zone 2: Mobile Switcher / Desktop Quick Nav */}
+          <div className="flex items-center">
+            <div className="flex lg:hidden items-center bg-slate-100 p-1 rounded-lg gap-1">
+              <button
+                type="button"
+                onClick={() => setMobileTab("editor")}
+                className={`px-3 py-1 rounded-md text-xs font-semibold transition whitespace-nowrap shrink-0 cursor-pointer ${
+                  mobileTab === "editor"
+                    ? "bg-white text-slate-900 shadow-2xs"
+                    : "text-slate-600"
+                }`}
+              >
+                এডিটর
+              </button>
+              <button
+                type="button"
+                onClick={() => setMobileTab("preview")}
+                className={`px-3 py-1 rounded-md text-xs font-semibold transition whitespace-nowrap shrink-0 cursor-pointer ${
+                  mobileTab === "preview"
+                    ? "bg-white text-slate-900 shadow-2xs"
+                    : "text-slate-600"
+                }`}
+              >
+                প্রিভিউ
+              </button>
             </div>
+
+            <nav className="hidden lg:flex items-center gap-6 text-xs font-medium text-slate-500">
+              <span className="text-slate-900 font-semibold whitespace-nowrap shrink-0">
+                রিসিট জেনারেটর
+              </span>
+              <span aria-hidden="true">·</span>
+              <span className="whitespace-nowrap shrink-0">লাইভ ভেরিফিকেশন লিংক</span>
+              <span aria-hidden="true">·</span>
+              <span className="whitespace-nowrap shrink-0">HD PNG ডাউনলোড</span>
+            </nav>
           </div>
 
-          <div className="flex items-center gap-3">
-            {/* Clear Database Button */}
+          {/* Zone 3: Single Primary Utility Action */}
+          <div className="flex items-center shrink-0">
             <button
+              type="button"
               onClick={() => setShowClearConfirm(true)}
               disabled={isClearing}
-              className="flex items-center gap-1.5 bg-red-50 border border-red-200 hover:bg-red-100 px-3.5 py-1.5 rounded-full text-[11px] font-bold text-red-700 shadow-sm active:scale-95 transition disabled:opacity-50 cursor-pointer"
+              className="inline-flex items-center gap-1.5 bg-white hover:bg-red-50 border border-slate-200 hover:border-red-200 px-3 py-1.5 min-h-[36px] rounded-lg text-xs font-semibold text-slate-700 hover:text-red-700 transition disabled:opacity-50 cursor-pointer whitespace-nowrap shrink-0"
             >
-              <Trash2 className="w-3.5 h-3.5 text-red-600" />
-              {isClearing ? "ডাটা ক্লিয়ার হচ্ছে..." : "ডাটাবেজ ক্লিয়ার করুন"}
+              <Trash2 className="w-3.5 h-3.5" />
+              <span className="hidden sm:inline">
+                {isClearing ? "ক্লিয়ার হচ্ছে..." : "ডাটাবেজ ক্লিয়ার"}
+              </span>
+              <span className="sm:hidden">{isClearing ? "..." : "ক্লিয়ার"}</span>
             </button>
-
-            <div className="hidden sm:flex items-center gap-2 bg-emerald-50 border border-emerald-200/60 px-3.5 py-1.5 rounded-full text-[11px] font-bold text-emerald-700 shadow-inner">
-              <Database className="w-3.5 h-3.5 animate-pulse" />
-              সুপাবেজ ডাটাবেজ সক্রিয় (Supabase Live)
-            </div>
           </div>
         </div>
       </header>
 
-      {/* Main Grid content */}
-      <main className="max-w-7xl mx-auto px-6 mt-8">
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
-          {/* Left Block: Admin panel configurator (takes 5 cols) */}
-          <div className="lg:col-span-5">
+      {/* Main Workspace */}
+      <main className="max-w-7xl mx-auto px-4 sm:px-6 mt-6 sm:mt-8">
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-8 items-start">
+          {/* Left: Form Editor */}
+          <div className={`lg:col-span-5 ${mobileTab === "preview" ? "hidden lg:block" : "block"}`}>
             <AdminPanel
               initialData={invoiceData}
               onChange={setInvoiceData}
@@ -761,198 +829,211 @@ export default function App() {
             />
           </div>
 
-          {/* Right Block: Live high fidelity preview (takes 7 cols) with dynamic smartphone frame */}
-          <div className="lg:col-span-7 flex flex-col items-center gap-5">
-            <div className="w-full flex justify-between items-center px-2">
-              <span className="text-xs font-black text-slate-500 uppercase tracking-widest flex items-center gap-2">
-                রিয়েল-টাইম ফরমাল ইনভয়েস প্রিভিউ (Official Document Preview)
-              </span>
-              <span className="text-[10px] font-bold text-[#0F4C81] bg-blue-50 border border-blue-100 px-2.5 py-1 rounded-md">
-                FORMAL A4 RECEIPT
-              </span>
-            </div>
+          {/* Right: Live Document Preview Stage */}
+          <div
+            className={`lg:col-span-7 flex flex-col gap-4 lg:sticky lg:top-20 ${
+              mobileTab === "editor" ? "hidden lg:flex" : "flex"
+            }`}
+          >
+            {/* Preview Controls Toolbar */}
+            <div className="w-full bg-white border border-slate-200 p-4 rounded-2xl flex flex-col gap-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <FileText className="w-4 h-4 text-[#0E2954]" />
+                  <h2 className="text-sm font-bold text-slate-900">লাইভ ইনভয়েস প্রিভিউ</h2>
+                  <span className="text-xs font-semibold text-slate-500 tabular-nums">
+                    · {Math.round(phoneScale * 100)}%
+                  </span>
+                </div>
 
-            {/* Dynamic Zoom Controller Panel inside main screen */}
-            <div className="w-full bg-white border border-slate-200/80 p-4 rounded-2xl flex flex-col gap-3 shadow-xs text-slate-800">
-              <div className="flex items-center justify-between">
-                <span className="text-xs font-black text-[#0F4C81] uppercase tracking-wider">
-                  ইনভয়েস জুম কন্ট্রোল (Document Scale)
-                </span>
-                <span className="text-xs text-blue-800 font-extrabold bg-blue-50 border border-blue-100 px-2.5 py-1 rounded-lg tabular-nums">
-                  জুম সাইজ: {Math.round(phoneScale * 100)}%
-                </span>
-              </div>
-
-              {/* Slider control */}
-              <div className="flex items-center gap-3">
-                <span className="text-[10px] font-bold text-slate-400">ছোট</span>
-                <input
-                  type="range"
-                  min="0.35"
-                  max="0.90"
-                  step="0.01"
-                  value={phoneScale}
-                  onChange={(e) => setPhoneScale(parseFloat(e.target.value))}
-                  className="flex-grow h-1.5 bg-slate-100 rounded-lg appearance-none cursor-pointer accent-blue-600"
-                />
-                <span className="text-[10px] font-bold text-slate-400">বড়</span>
-              </div>
-
-              {/* Quick Presets */}
-              <div className="grid grid-cols-4 gap-2">
-                {[
-                  { label: "৪৫% (কমপ্যাক্ট)", value: 0.45 },
-                  { label: "৫৫% (মিডিয়াম)", value: 0.55 },
-                  { label: "৬৫% (স্ট্যান্ডার্ড)", value: 0.65 },
-                  { label: "৮০% (বড় ভিউ)", value: 0.8 },
-                ].map((preset) => (
+                <div className="flex items-center gap-2">
                   <button
-                    key={preset.value}
                     type="button"
-                    onClick={() => setPhoneScale(preset.value)}
-                    className={`py-1.5 px-2 rounded-xl text-[10px] font-black transition-all border cursor-pointer whitespace-nowrap ${
-                      Math.abs(phoneScale - preset.value) < 0.02
-                        ? "bg-gradient-to-r from-blue-600 to-[#0F4C81] text-white border-transparent shadow-sm"
-                        : "bg-slate-50 hover:bg-slate-100 text-slate-600 border-slate-200"
-                    }`}
+                    onClick={() => handleDownloadHD(invoiceData.name || "unity_earning")}
+                    disabled={downloading}
+                    className="inline-flex items-center gap-1.5 bg-slate-100 hover:bg-slate-200 text-slate-800 px-3 py-1.5 min-h-[36px] rounded-lg text-xs font-semibold transition cursor-pointer whitespace-nowrap shrink-0"
                   >
-                    {preset.label}
+                    <Download className="w-3.5 h-3.5" />
+                    {downloading ? "তৈরি হচ্ছে..." : "PNG ডাউনলোড"}
                   </button>
-                ))}
+                </div>
+              </div>
+
+              <div className="flex flex-col sm:flex-row sm:items-center gap-3">
+                <div className="flex items-center gap-2.5 flex-1">
+                  <span className="text-xs text-slate-500 shrink-0">ছোট</span>
+                  <input
+                    type="range"
+                    min="0.35"
+                    max="0.90"
+                    step="0.01"
+                    value={phoneScale}
+                    onChange={(e) => setPhoneScale(parseFloat(e.target.value))}
+                    className="flex-1 h-1.5 bg-slate-200 rounded-lg appearance-none cursor-pointer accent-[#0E2954]"
+                    aria-label="Preview zoom"
+                  />
+                  <span className="text-xs text-slate-500 shrink-0">বড়</span>
+                </div>
+
+                <div className="grid grid-cols-4 bg-slate-100 p-1 rounded-lg gap-1 shrink-0">
+                  {[
+                    { label: "45%", value: 0.45 },
+                    { label: "55%", value: 0.55 },
+                    { label: "65%", value: 0.65 },
+                    { label: "80%", value: 0.8 },
+                  ].map((preset) => (
+                    <button
+                      key={preset.value}
+                      type="button"
+                      onClick={() => setPhoneScale(preset.value)}
+                      className={`px-2.5 py-1 rounded-md text-xs font-semibold tabular-nums transition cursor-pointer whitespace-nowrap ${
+                        Math.abs(phoneScale - preset.value) < 0.02
+                          ? "bg-white text-slate-900 shadow-2xs"
+                          : "text-slate-600 hover:text-slate-900"
+                      }`}
+                    >
+                      {preset.label}
+                    </button>
+                  ))}
+                </div>
               </div>
             </div>
 
-            {/* Executive Formal Document Presentation Stage */}
-            <div className="w-full bg-slate-200/60 border border-slate-200/90 rounded-2xl p-4 sm:p-6 flex flex-col items-center justify-center overflow-x-auto">
+            {/* Clean Document Mat */}
+            <div className="w-full bg-slate-200/60 border border-slate-200 rounded-2xl p-4 sm:p-6 flex flex-col items-center justify-center overflow-x-auto">
               <ScaleWrapper explicitScale={phoneScale}>
                 <InvoicePreview data={invoiceData} />
               </ScaleWrapper>
-            </div>
-
-            <div className="flex items-center gap-1.5 text-slate-400 text-[11px] font-semibold">
-              <HelpCircle className="w-3.5 h-3.5" />
-              ইনভয়েস কনফার্ম করলে লাইভ ক্লাউড লিঙ্ক ও ডাউনলোড অপশন চালু হবে।
             </div>
           </div>
         </div>
       </main>
 
-      {/* SUCCESS OVERLAY / MODAL STAGE */}
+      {/* GENERATED SHARE LINK & DOWNLOAD MODAL */}
       {generatedId && (
-        <div className="fixed inset-0 bg-slate-950/95 backdrop-blur-md z-[999] flex flex-col items-center justify-start overflow-y-auto p-4 md:p-8 animate-fade-in">
-          {/* Top Header Navigation Bar */}
-          <div className="w-full max-w-xl bg-[#0b2447] border border-slate-700/60 p-3 px-4 rounded-2xl mb-6 flex items-center justify-between shadow-2xl relative mt-2 md:mt-6">
-            {/* Back Button on Left */}
-            <button
-              onClick={() => setGeneratedId(null)}
-              className="text-slate-300 hover:text-white px-3.5 py-2 rounded-xl border border-slate-700/80 bg-slate-800/40 hover:bg-slate-800/80 text-xs font-extrabold flex items-center gap-1.5 transition active:scale-95 cursor-pointer"
-            >
-              <ArrowLeft className="w-3.5 h-3.5" />
-              ফিরে যান
-            </button>
-            {/* Download Button on Right */}
-            <button
-              onClick={() => handleDownloadHD(invoiceData.name || "unity_earning")}
-              disabled={downloading}
-              className="bg-gradient-to-r from-emerald-500 to-green-600 hover:from-emerald-600 hover:to-green-700 text-white py-2 px-4 rounded-xl text-xs font-black transition flex items-center gap-1.5 shadow-md active:scale-95 disabled:opacity-50 cursor-pointer"
-            >
-              {downloading ? (
-                <>
-                  <RefreshCw className="w-3.5 h-3.5 animate-spin" />
-                  ডাউনলোড হচ্ছে...
-                </>
-              ) : (
-                <>
-                  <Download className="w-3.5 h-3.5" />
-                  ডাউনলোড করুন
-                </>
-              )}
-            </button>
-          </div>
+        <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-xs z-[999] flex flex-col items-center justify-start overflow-y-auto p-4 md:p-8 animate-fade-in">
+          <div className="w-full max-w-xl flex flex-col gap-5 my-2 md:my-6">
+            {/* Top Navigation Bar */}
+            <div className="bg-white border border-slate-200 p-3 px-4 rounded-2xl flex items-center justify-between shadow-lg">
+              <button
+                type="button"
+                onClick={() => setGeneratedId(null)}
+                className="min-h-[40px] text-slate-700 hover:text-slate-900 px-3.5 py-2 rounded-xl border border-slate-200 bg-slate-50 hover:bg-slate-100 text-xs font-semibold flex items-center gap-1.5 transition cursor-pointer whitespace-nowrap"
+              >
+                <ArrowLeft className="w-4 h-4" />
+                ফিরে যান
+              </button>
 
-          {/* Shareable Link Caption Box */}
-          <div className="w-full max-w-xl bg-slate-900/80 border border-slate-800/80 p-5 rounded-3xl mb-8 flex flex-col gap-3 shadow-inner">
-            <div className="flex items-center justify-between">
-              <span className="text-[10px] font-black text-emerald-400 uppercase tracking-widest block text-left">
-                অটোমেটিক ক্যাপশন শেয়ারিং প্যানেল
-              </span>
-              <span className="text-[10px] text-slate-400 font-bold">কপি করে সরাসরি শেয়ার করুন</span>
+              <button
+                type="button"
+                onClick={() => handleDownloadHD(invoiceData.name || "unity_earning")}
+                disabled={downloading}
+                className="min-h-[40px] bg-emerald-600 hover:bg-emerald-700 text-white py-2 px-4 rounded-xl text-xs font-bold transition flex items-center gap-1.5 disabled:opacity-50 cursor-pointer whitespace-nowrap"
+              >
+                {downloading ? (
+                  <>
+                    <RefreshCw className="w-4 h-4 animate-spin" />
+                    ডাউনলোড হচ্ছে...
+                  </>
+                ) : (
+                  <>
+                    <Download className="w-4 h-4" />
+                    ডাউনলোড PNG
+                  </>
+                )}
+              </button>
             </div>
 
-            <div className="bg-slate-950 border border-slate-800/80 rounded-2xl p-4 text-xs font-medium text-slate-100 whitespace-pre-wrap text-left relative overflow-hidden leading-relaxed mt-2">
-              <div className="absolute top-2 right-2 flex items-center gap-2">
-                <div className="bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 text-[9px] font-black px-2 py-0.5 rounded">
-                  Caption Template
-                </div>
+            {/* Shareable Caption Card */}
+            <div className="bg-white border border-slate-200 p-5 rounded-2xl flex flex-col gap-3.5 shadow-lg">
+              <div className="flex items-center justify-between gap-2">
+                <h3 className="text-sm font-bold text-slate-900">শেয়ারযোগ্য ক্যাপশন ও লিংক</h3>
+                <span className="text-xs text-slate-500">কপি করে সরাসরি পাঠান</span>
               </div>
-              {`🎉 অভিনন্দন!\n\nUnity Earning E-Learning Platform-এ আপনার অ্যাকাউন্ট সফলভাবে অ্যাক্টিভ হয়েছে।\n\nআপনার অ্যাকাউন্টের বিস্তারিত দেখতে নিচের লিংকে ক্লিক করুন:\n👉 ${generatedId ? `${typeof window !== "undefined" ? window.location.href.split("?")[0] : ""}?id=${generatedId}` : ""}`}
-            </div>
-            <button
-              onClick={() => {
-                const text = `🎉 অভিনন্দন!\n\nUnity Earning E-Learning Platform-এ আপনার অ্যাকাউন্ট সফলভাবে অ্যাক্টিভ হয়েছে।\n\nআপনার অ্যাকাউন্টের বিস্তারিত দেখতে নিচের লিংকে ক্লিক করুন:\n👉 ${generatedId ? `${typeof window !== "undefined" ? window.location.href.split("?")[0] : ""}?id=${generatedId}` : ""}`;
-                navigator.clipboard.writeText(text);
-                setCopied(true);
-                setTimeout(() => setCopied(false), 2000);
-              }}
-              className="mt-1 w-full bg-slate-800 hover:bg-slate-700 text-slate-200 py-2.5 rounded-xl text-xs font-bold transition flex items-center justify-center gap-2 cursor-pointer"
-            >
-              {copied ? (
-                <>
-                  <CheckCircle className="w-4 h-4 text-emerald-400" />
-                  কপি হয়েছে!
-                </>
-              ) : (
-                <>
-                  <Copy className="w-4 h-4" />
-                  ক্যাপশন কপি করুন
-                </>
-              )}
-            </button>
-          </div>
 
-          {/* Formal Document Preview inside Modal */}
-          <div className="bg-slate-900/80 border border-slate-800 rounded-2xl p-4 sm:p-6 max-w-full overflow-x-auto mb-16 flex flex-col items-center">
-            <ScaleWrapper explicitScale={phoneScale}>
-              <InvoicePreview
-                data={invoiceData}
-                verificationUrl={
-                  generatedId && typeof window !== "undefined"
-                    ? `${window.location.href.split("?")[0]}?id=${generatedId}`
-                    : undefined
-                }
-              />
-            </ScaleWrapper>
+              <div className="bg-slate-50 border border-slate-200 rounded-xl p-4 text-xs sm:text-sm font-medium text-slate-800 whitespace-pre-wrap break-all leading-relaxed select-all">
+                {captionText}
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-12 gap-2">
+                <button
+                  type="button"
+                  onClick={async () => {
+                    await copyTextSafely(captionText);
+                    setCopiedCaption(true);
+                    setTimeout(() => setCopiedCaption(false), 2000);
+                  }}
+                  className="sm:col-span-6 min-h-[44px] bg-[#0E2954] hover:bg-[#0B2042] text-white py-2.5 px-4 rounded-xl text-xs font-bold transition flex items-center justify-center gap-2 cursor-pointer whitespace-nowrap"
+                >
+                  {copiedCaption ? (
+                    <>
+                      <CheckCircle className="w-4 h-4 text-emerald-300" />
+                      ক্যাপশন কপি হয়েছে
+                    </>
+                  ) : (
+                    <>
+                      <Copy className="w-4 h-4" />
+                      ক্যাপশন কপি করুন
+                    </>
+                  )}
+                </button>
+
+                <button
+                  type="button"
+                  onClick={async () => {
+                    await copyTextSafely(shareUrl);
+                    setCopiedLinkOnly(true);
+                    setTimeout(() => setCopiedLinkOnly(false), 2000);
+                  }}
+                  className="sm:col-span-3 min-h-[44px] bg-slate-100 hover:bg-slate-200 text-slate-800 py-2.5 px-3 rounded-xl text-xs font-semibold transition flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap"
+                >
+                  {copiedLinkOnly ? <Check className="w-3.5 h-3.5 text-emerald-600" /> : <Copy className="w-3.5 h-3.5" />}
+                  {copiedLinkOnly ? "কপিড" : "শুধু লিংক"}
+                </button>
+
+                <a
+                  href={shareUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="sm:col-span-3 min-h-[44px] border border-slate-200 bg-white hover:bg-slate-50 text-slate-800 py-2.5 px-3 rounded-xl text-xs font-semibold transition flex items-center justify-center gap-1.5 whitespace-nowrap"
+                >
+                  <ExternalLink className="w-3.5 h-3.5" />
+                  খুলুন
+                </a>
+              </div>
+            </div>
+
+            {/* Formal Invoice Preview inside Modal */}
+            <div className="bg-slate-100 border border-slate-200 rounded-2xl p-4 sm:p-5 overflow-x-auto flex flex-col items-center mb-10">
+              <ScaleWrapper explicitScale={phoneScale}>
+                <InvoicePreview data={invoiceData} verificationUrl={shareUrl || undefined} />
+              </ScaleWrapper>
+            </div>
           </div>
         </div>
       )}
 
-      {/* --- CUSTOM CLEAR DATABASE CONFIRMATION MODAL --- */}
+      {/* CLEAR DATABASE CONFIRMATION MODAL */}
       {showClearConfirm && (
-        <div className="fixed inset-0 bg-slate-950/80 backdrop-blur-md z-[1001] flex items-center justify-center p-4 animate-fade-in">
-          <div className="bg-slate-900 border border-slate-800/80 rounded-[2.5rem] p-6 max-w-md w-full shadow-2xl relative overflow-hidden text-slate-100 transform scale-100 transition-all duration-300">
-            <div className="absolute top-0 left-0 right-0 h-1.5 bg-gradient-to-r from-red-500 via-orange-500 to-red-600"></div>
-
-            <div className="flex flex-col items-center text-center gap-4 mt-2">
-              <div className="w-14 h-14 rounded-full bg-red-500/10 border border-red-500/25 flex items-center justify-center text-red-400">
-                <Trash2 className="w-7 h-7" />
+        <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-xs z-[1001] flex items-center justify-center p-4 animate-fade-in">
+          <div className="bg-white border border-slate-200 rounded-2xl p-6 max-w-md w-full shadow-xl text-slate-900">
+            <div className="flex flex-col items-center text-center gap-4">
+              <div className="w-12 h-12 rounded-full bg-red-50 border border-red-200 flex items-center justify-center text-red-600">
+                <Trash2 className="w-6 h-6" />
               </div>
 
               <div>
-                <h3 className="text-lg font-black tracking-tight text-white">ডাটাবেজ চিরতরে মুছুন?</h3>
-                <p className="text-xs text-slate-400 mt-1 uppercase tracking-wider font-extrabold">
-                  Confirm Database Clearance
+                <h3 className="text-base font-bold text-slate-900">ডাটাবেজ ক্লিয়ার করবেন?</h3>
+                <p className="text-xs text-slate-500 mt-1 leading-relaxed">
+                  ডাটাবেজের সংরক্ষিত ইনভয়েস তথ্য মুছে যাবে। আপনার সেভ করা লোগো ও TL/TR নাম সুরক্ষিত থাকবে।
                 </p>
               </div>
 
-              <p className="text-xs text-slate-300 font-bold bg-slate-950/50 p-4 rounded-2xl border border-slate-800/60 leading-relaxed">
-                আপনি কি নিশ্চিত যে ডাটাবেজের সকল ইনভয়েস ও ইউজারের তথ্য চিরতরে মুছে ফেলতে চান? এটি আর কোনোভাবেই ফিরিয়ে আনা সম্ভব হবে না!
-              </p>
-
-              <div className="grid grid-cols-2 gap-3 w-full mt-2">
+              <div className="grid grid-cols-2 gap-3 w-full mt-1">
                 <button
                   type="button"
                   onClick={() => setShowClearConfirm(false)}
-                  className="py-2.5 px-4 rounded-xl text-xs font-black bg-slate-800 hover:bg-slate-700 text-slate-300 transition-all duration-200 border border-slate-700/80 active:scale-95 cursor-pointer"
+                  className="min-h-[42px] py-2 px-4 rounded-xl text-xs font-semibold bg-slate-100 hover:bg-slate-200 text-slate-800 transition cursor-pointer"
                 >
                   বাতিল করুন
                 </button>
@@ -960,7 +1041,7 @@ export default function App() {
                   type="button"
                   onClick={handleClearDatabase}
                   disabled={isClearing}
-                  className="py-2.5 px-4 rounded-xl text-xs font-black bg-gradient-to-r from-red-600 to-rose-700 hover:from-red-500 hover:to-rose-600 text-white shadow-lg shadow-red-950/40 hover:shadow-red-900/40 transition-all duration-200 active:scale-95 disabled:opacity-50 cursor-pointer flex items-center justify-center gap-1.5"
+                  className="min-h-[42px] py-2 px-4 rounded-xl text-xs font-bold bg-red-600 hover:bg-red-700 text-white transition disabled:opacity-50 cursor-pointer flex items-center justify-center gap-1.5"
                 >
                   {isClearing ? (
                     <>
@@ -968,7 +1049,7 @@ export default function App() {
                       মুছা হচ্ছে...
                     </>
                   ) : (
-                    "হ্যাঁ, ডিলিট করুন"
+                    "হ্যাঁ, ক্লিয়ার করুন"
                   )}
                 </button>
               </div>
@@ -977,36 +1058,15 @@ export default function App() {
         </div>
       )}
 
-      {/* --- CUSTOM GLOWING TOAST NOTIFICATION --- */}
+      {/* CLEAN TOAST NOTIFICATION */}
       {toast && (
-        <div
-          className={`fixed bottom-6 right-6 z-[1002] animate-slide-in flex items-center gap-3 bg-slate-900/95 border border-slate-800/80 p-4 rounded-2xl shadow-2xl backdrop-blur-md max-w-sm text-slate-100 border-l-4 min-w-[280px] ${
-            toast.type === "success"
-              ? "border-l-emerald-500"
-              : toast.type === "error"
-              ? "border-l-red-500"
-              : "border-l-blue-500"
-          }`}
-        >
-          {toast.type === "success" && (
-            <div className="w-8 h-8 rounded-full bg-emerald-500/15 border border-emerald-500/30 flex items-center justify-center text-emerald-400 flex-shrink-0">
-              <Check className="w-4 h-4" />
-            </div>
+        <div className="fixed bottom-5 right-5 z-[1002] animate-slide-in flex items-center gap-3 bg-white border border-slate-200 px-4 py-3 rounded-xl shadow-lg max-w-sm text-slate-900">
+          {toast.type === "success" ? (
+            <CheckCircle className="w-4 h-4 text-emerald-600 shrink-0" />
+          ) : (
+            <AlertCircle className="w-4 h-4 text-red-600 shrink-0" />
           )}
-          {toast.type === "error" && (
-            <div className="w-8 h-8 rounded-full bg-red-500/15 border border-red-500/30 flex items-center justify-center text-red-400 flex-shrink-0">
-              <AlertCircle className="w-4 h-4" />
-            </div>
-          )}
-          {toast.type === "info" && (
-            <div className="w-8 h-8 rounded-full bg-blue-500/15 border border-blue-500/30 flex items-center justify-center text-blue-400 flex-shrink-0">
-              <Database className="w-4 h-4 animate-pulse" />
-            </div>
-          )}
-
-          <div className="flex-1 min-w-0">
-            <p className="text-xs font-black leading-tight">{toast.message}</p>
-          </div>
+          <span className="text-xs font-semibold leading-snug">{toast.message}</span>
         </div>
       )}
     </div>

@@ -9,20 +9,15 @@ import {
 } from "../utils/adminStorage";
 import {
   Upload,
-  Sparkles,
   Check,
   Copy,
   Download,
   RefreshCw,
-  FileText,
   Users,
-  UserCheck,
-  UserPlus,
   Plus,
   Trash2,
   Calendar,
   X,
-  Award,
   ExternalLink,
   ClipboardPaste,
 } from "lucide-react";
@@ -56,10 +51,8 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
   const [newTlInput, setNewTlInput] = useState("");
   const [newTrInput, setNewTrInput] = useState("");
   const [saveNotice, setSaveNotice] = useState<string | null>(null);
-
   const [confirmClearType, setConfirmClearType] = useState<"tl" | "tr" | null>(null);
 
-  // Load permanent TL & TR lists synchronously on boot (empty until user adds names)
   const [tlList, setTlList] = useState<string[]>(() => getInitialAdminSettingsSync().tlList);
   const [trList, setTrList] = useState<string[]>(() => getInitialAdminSettingsSync().trList);
 
@@ -68,7 +61,6 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
     setTimeout(() => setSaveNotice(null), 2600);
   };
 
-  // Hydrate from IndexedDB / Server / Supabase on mount so saved names & logo never disappear
   useEffect(() => {
     let active = true;
     hydratePermanentAdminSettings().then((persisted) => {
@@ -100,19 +92,16 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
 
   const logoInputRef = useRef<HTMLInputElement>(null);
 
-  // Switch active TL
   const handleSelectTl = (tlName: string) => {
     onChange((prev) => ({ ...prev, teamLeader: tlName }));
     void savePermanentAdminSettings({ tlList, selectedTl: tlName });
   };
 
-  // Switch active TR
   const handleSelectTr = (trName: string) => {
     onChange((prev) => ({ ...prev, teamTrainer: trName }));
     void savePermanentAdminSettings({ trList, selectedTr: trName });
   };
 
-  // Add & Permanently Save new TL
   const handleAddTl = async () => {
     const trimmed = newTlInput.trim();
     if (!trimmed) return;
@@ -121,10 +110,9 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
     setNewTlInput("");
     onChange((prev) => ({ ...prev, teamLeader: trimmed }));
     await savePermanentAdminSettings({ tlList: updated, selectedTl: trimmed });
-    flashSaveNotice(`টিম লিডার "${trimmed}" স্থায়ীভাবে ডাটাবেজে সেভ হয়েছে!`);
+    flashSaveNotice(`টিম লিডার "${trimmed}" স্থায়ীভাবে সেভ হয়েছে`);
   };
 
-  // Delete TL (Only when admin explicitly clicks Delete)
   const handleDeleteTl = async (nameToDelete: string) => {
     const updated = tlList.filter((item) => item !== nameToDelete);
     setTlList(updated);
@@ -134,7 +122,6 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
     flashSaveNotice(`"${nameToDelete}" তালিকা থেকে ডিলিট করা হয়েছে`);
   };
 
-  // Clear All TLs (Only when admin explicitly confirms Clear All)
   const handleClearAllTls = async () => {
     setTlList([]);
     setConfirmClearType(null);
@@ -143,7 +130,6 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
     flashSaveNotice("সকল টিম লিডারের নাম ক্লিয়ার করা হয়েছে");
   };
 
-  // Add & Permanently Save new TR
   const handleAddTr = async () => {
     const trimmed = newTrInput.trim();
     if (!trimmed) return;
@@ -152,10 +138,9 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
     setNewTrInput("");
     onChange((prev) => ({ ...prev, teamTrainer: trimmed }));
     await savePermanentAdminSettings({ trList: updated, selectedTr: trimmed });
-    flashSaveNotice(`টিম ট্রেনার "${trimmed}" স্থায়ীভাবে ডাটাবেজে সেভ হয়েছে!`);
+    flashSaveNotice(`টিম ট্রেনার "${trimmed}" স্থায়ীভাবে সেভ হয়েছে`);
   };
 
-  // Delete TR (Only when admin explicitly clicks Delete)
   const handleDeleteTr = async (nameToDelete: string) => {
     const updated = trList.filter((item) => item !== nameToDelete);
     setTrList(updated);
@@ -165,7 +150,6 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
     flashSaveNotice(`"${nameToDelete}" তালিকা থেকে ডিলিট করা হয়েছে`);
   };
 
-  // Clear All TRs (Only when admin explicitly confirms Clear All)
   const handleClearAllTrs = async () => {
     setTrList([]);
     setConfirmClearType(null);
@@ -174,7 +158,6 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
     flashSaveNotice("সকল টিম ট্রেনারের নাম ক্লিয়ার করা হয়েছে");
   };
 
-  // Save any pending input & close modal
   const handleSaveAndCloseModal = async () => {
     let nextTlList = tlList;
     let nextTrList = trList;
@@ -231,6 +214,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
       const cashbackMatch = text.match(/(?:Cashback|ক্যাশব্যাক)\s*[:：-]?\s*(.*)/i);
       const amountMatch = text.match(/(?:Amount\s*Paid|পেমেন্ট|টাকা)\s*[:：-]?\s*(.*)/i);
       const dateMatch = text.match(/(?:Date|তারিখ)\s*[:：-]?\s*(.*)/i);
+      const methodMatch = text.match(/(?:Payment\s*Method|Method|মাধ্যম)\s*[:：-]?\s*(.*)/i);
 
       const parsed: Partial<InvoiceData> = {};
       if (nameMatch) parsed.name = nameMatch[1].trim();
@@ -262,6 +246,17 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
       if (amountMatch) parsed.amountPaid = amountMatch[1].trim();
       if (dateMatch) parsed.date = dateMatch[1].trim();
 
+      if (methodMatch) {
+        const rawMethod = methodMatch[1].trim().toLowerCase();
+        if (rawMethod.includes("bkash") || rawMethod.includes("বিকাশ")) parsed.paymentMethod = "Bkash";
+        else if (rawMethod.includes("nagad") || rawMethod.includes("নগদ")) parsed.paymentMethod = "Nagad";
+        else if (rawMethod.includes("rocket") || rawMethod.includes("রকেট")) parsed.paymentMethod = "Rocket";
+        else if (rawMethod.includes("upay") || rawMethod.includes("উপায়")) parsed.paymentMethod = "Upay";
+        else if (rawMethod.includes("bank") || rawMethod.includes("ব্যাংক")) parsed.paymentMethod = "Bank";
+        else if (rawMethod.includes("upi") || rawMethod.includes("ইউপিআই")) parsed.paymentMethod = "Upi";
+        else if (rawMethod.includes("google") || rawMethod.includes("gpay")) parsed.paymentMethod = "Google pay";
+      }
+
       if (Object.keys(parsed).length > 0) {
         const finalTl = parsed.teamLeader || initialData.teamLeader || "";
         const finalTr = parsed.teamTrainer || initialData.teamTrainer || "";
@@ -283,16 +278,14 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
       } else {
         setParseSuccess(false);
       }
-    } catch (err: any) {
+    } catch {
       setParseError("পার্সিং ত্রুটি হয়েছে!");
       setParseSuccess(false);
     }
   };
 
-  // One-click paste from clipboard
   const handlePasteFromClipboard = async () => {
     setParseError(null);
-    // Focus textarea immediately to prepare for paste
     pasteTextareaRef.current?.focus();
 
     if (navigator?.clipboard?.readText) {
@@ -306,8 +299,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
           return;
         }
       } catch {
-        // Fallback if browser Permissions-Policy restricts readText in iframe
-        setParseError("ব্রাউজার সিকিউরিটির কারণে বক্সে কার্সার সেট করা হয়েছে। বক্সে সরাসরি Ctrl+V বা মোবাইলে Paste চাপুন।");
+        setParseError("বক্সে কার্সার সেট করা হয়েছে। সরাসরি Paste (Ctrl+V) করুন।");
         return;
       }
     } else {
@@ -315,14 +307,12 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
     }
   };
 
-  // Clear parsed textarea
   const handleClearPasteText = () => {
     setPasteText("");
     setParseSuccess(false);
     setParseError(null);
   };
 
-  // Handle permanent logo upload (stays saved forever until explicitly deleted)
   const handleLogoUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
@@ -330,7 +320,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
       const optimizedLogo = await optimizeLogoImageToDataUrl(file, 400);
       onChange((prev) => ({ ...prev, logoUrl: optimizedLogo }));
       await savePermanentAdminSettings({ logoUrl: optimizedLogo });
-      flashSaveNotice("লোগো স্থায়ীভাবে ডাটাবেজে সেভ হয়েছে!");
+      flashSaveNotice("লোগো স্থায়ীভাবে সেভ হয়েছে");
     } catch (err) {
       console.error("Failed to upload logo", err);
     } finally {
@@ -340,20 +330,17 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
     }
   };
 
-  // Explicit logo delete handler (only removes when admin clicks Delete)
   const handleDeleteLogo = async () => {
     onChange((prev) => ({ ...prev, logoUrl: "" }));
     await savePermanentAdminSettings({ logoUrl: "" });
     flashSaveNotice("আপলোড করা লোগো ডিলিট করা হয়েছে");
   };
 
-  // Set Today's Date
   const handleSetTodayDate = () => {
     const today = getTodayFormattedDate();
     onChange({ ...initialData, date: today });
   };
 
-  // Trigger download of the preview container in HD quality
   const handleDownloadHD = async () => {
     const element = document.getElementById("invoice-capture-area");
     if (!element) return;
@@ -404,325 +391,169 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
 
   const shareUrl = generatedId ? `${window.location.origin}/?id=${generatedId}` : "";
 
+  const inputClassName =
+    "w-full h-10 bg-white border border-slate-200 rounded-lg px-3 text-xs font-semibold text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-[#0E2954] focus:ring-2 focus:ring-[#0E2954]/10 transition";
+
   return (
-    <div className="bg-white rounded-3xl border border-slate-100 shadow-xl p-6 flex flex-col gap-6 text-slate-800 relative">
-      {/* Top Header with TL/TR Manager Button */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-slate-100">
-        <div className="flex items-center gap-3">
-          <div className="w-10 h-10 rounded-xl bg-blue-50 flex items-center justify-center text-blue-600">
-            <Sparkles className="w-5 h-5 animate-pulse" />
-          </div>
-          <div>
-            <h2 className="font-extrabold text-lg text-[#0F4C81]">ইনভয়েস ক্রিয়েটর প্যানেল</h2>
-            <p className="text-xs text-slate-500 font-medium">সহজে ডাটা অটো-পার্স ও ইনভয়েস জেনারেট করুন</p>
-          </div>
+    <div className="bg-white rounded-2xl border border-slate-200 divide-y divide-slate-200 text-slate-800">
+      {/* Header Row */}
+      <div className="p-5 flex flex-wrap items-center justify-between gap-3">
+        <div className="min-w-0">
+          <h2 className="font-bold text-base text-slate-900 tracking-tight">ইনভয়েস এডিটর</h2>
+          <p className="text-xs text-slate-500 mt-0.5">
+            তথ্য পেস্ট বা এডিট করে লাইভ লিংক ও PNG তৈরি করুন
+          </p>
         </div>
 
-        {/* Highlighted Manage TL & TR Button */}
         <button
           type="button"
           onClick={() => setShowTlTrModal(true)}
-          className="flex items-center gap-2 bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-600 hover:to-amber-700 text-white px-3.5 py-2 rounded-xl text-xs font-black shadow-md shadow-amber-500/20 active:scale-95 transition cursor-pointer self-start sm:self-auto"
+          className="inline-flex items-center gap-1.5 bg-slate-50 hover:bg-slate-100 border border-slate-200 text-slate-800 px-3.5 py-2 min-h-[40px] rounded-lg text-xs font-semibold transition cursor-pointer whitespace-nowrap shrink-0"
         >
-          <Users className="w-4 h-4" />
-          এড TL / TR (Manage)
+          <Users className="w-3.5 h-3.5 text-[#0E2954]" />
+          TL / TR ম্যানেজ
         </button>
       </div>
 
-      {/* 1. AUTO-PARSE TEXT ZONE */}
-      <div className="flex flex-col gap-3 bg-slate-50/70 p-4 rounded-2xl border border-slate-200 shadow-sm">
+      {/* 01. Auto-Parse Zone */}
+      <div className="p-5 flex flex-col gap-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <span className="text-xs font-black text-[#0F4C81] uppercase tracking-wider flex items-center gap-1.5">
-            <FileText className="w-3.5 h-3.5" />
-            ১. ডাটা অটো-পার্সিং প্যানেল
-          </span>
+          <h3 className="text-sm font-semibold text-slate-900">01. দ্রুত তথ্য পেস্ট</h3>
 
           <div className="flex items-center gap-2">
             {pasteText && (
               <button
                 type="button"
                 onClick={handleClearPasteText}
-                className="text-[11px] font-bold text-slate-500 hover:text-red-600 bg-white hover:bg-red-50 border border-slate-200 hover:border-red-200 px-2.5 py-1.5 rounded-lg transition active:scale-95 cursor-pointer flex items-center gap-1"
-                title="বক্স পরিষ্কার করুন"
+                className="inline-flex items-center gap-1 text-xs font-semibold text-slate-600 hover:text-red-600 bg-white hover:bg-red-50 border border-slate-200 hover:border-red-200 px-3 py-1.5 min-h-[36px] rounded-lg transition cursor-pointer whitespace-nowrap shrink-0"
               >
                 <X className="w-3.5 h-3.5" />
                 মুছুন
               </button>
             )}
 
-            {/* Prominent One-Click Paste Button */}
             <button
               type="button"
               onClick={handlePasteFromClipboard}
-              className="flex items-center gap-1.5 bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 text-white px-3.5 py-1.5 rounded-xl text-xs font-black shadow-md shadow-blue-500/25 active:scale-95 transition cursor-pointer"
-              title="ক্লিপবোর্ডে কপি করা টেক্সট অটো পেস্ট করুন"
+              className="inline-flex items-center gap-1.5 bg-[#0E2954] hover:bg-[#0B2042] text-white px-3.5 py-1.5 min-h-[36px] rounded-lg text-xs font-semibold transition cursor-pointer whitespace-nowrap shrink-0"
             >
-              <ClipboardPaste className="w-4 h-4 text-sky-200" />
-              <span>পেস্ট করুন (Paste)</span>
+              <ClipboardPaste className="w-3.5 h-3.5" />
+              পেস্ট করুন
             </button>
           </div>
         </div>
 
         <textarea
           ref={pasteTextareaRef}
-          placeholder="এখানে ডাটা পেস্ট করুন অথবা উপরের 'পেস্ট করুন' বাটনে চাপুন (অটোমেটিক পার্স হবে):&#10;Name : Student Name&#10;Email : student@gmail.com&#10;Phone : 01700000000&#10;Student ID : 8302946&#10;Team Code : 336251"
+          placeholder="মেসেজ পেস্ট করুন (অটোমেটিক পার্স হবে):&#10;Name : Student Name&#10;Email : student@gmail.com&#10;Phone : 01700000000&#10;Student ID : 8302946&#10;Team Code : 336251"
           value={pasteText}
           onChange={(e) => handleTextChange(e.target.value)}
-          className="w-full h-32 bg-white border border-slate-200 rounded-xl p-3 text-xs font-mono focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 shadow-inner"
+          className="w-full h-24 bg-slate-50/60 border border-slate-200 rounded-lg p-3 text-xs font-mono text-slate-800 placeholder:text-slate-400 focus:outline-none focus:bg-white focus:border-[#0E2954] focus:ring-2 focus:ring-[#0E2954]/10 transition"
         />
 
         {parseSuccess && (
-          <div className="flex items-center gap-2 text-emerald-700 bg-emerald-50 border border-emerald-100 p-2.5 rounded-xl text-xs font-bold animate-fade-in">
-            <Check className="w-4 h-4 text-emerald-600 flex-shrink-0" />
-            <span>ডাটা সফলভাবে অটো-পার্স হয়েছে! নিচের ফিল্ডগুলোতে চেক করুন।</span>
+          <div className="flex items-center gap-2 text-emerald-800 bg-emerald-50 border border-emerald-200 px-3 py-2 rounded-lg text-xs font-medium">
+            <Check className="w-4 h-4 text-emerald-600 shrink-0" />
+            <span>তথ্য অটো-পার্স হয়ে নিচের ফর্মে বসে গেছে।</span>
           </div>
         )}
 
         {parseError && (
-          <p className="text-xs font-semibold text-red-600 bg-red-50 border border-red-100 p-2.5 rounded-lg">
+          <p className="text-xs font-medium text-red-700 bg-red-50 border border-red-200 px-3 py-2 rounded-lg">
             {parseError}
           </p>
         )}
       </div>
 
-      {/* 2. MANUAL FIELD EDITORS */}
-      <div className="flex flex-col gap-4">
-        <span className="text-xs font-black text-[#0F4C81] uppercase tracking-wider flex items-center gap-1.5">
-          <Sparkles className="w-3.5 h-3.5" />
-          ২. ডাটা এডিট ও কাস্টমাইজেশন
-        </span>
+      {/* 02. Student & Payment Details */}
+      <div className="p-5 flex flex-col gap-4">
+        <h3 className="text-sm font-semibold text-slate-900">02. শিক্ষার্থীর তথ্য ও পেমেন্ট</h3>
 
-        {/* Name, Email, Phone, Student ID */}
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
-          <div className="flex flex-col gap-1">
-            <label className="text-[11px] font-bold text-slate-500">নাম (ID Holder Name)</label>
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+          <div className="flex flex-col gap-1.5">
+            <label className="text-xs font-medium text-slate-600">নাম (ID Holder)</label>
             <input
               type="text"
-              placeholder="শিক্ষার্থীর নাম লিখুন"
+              placeholder="শিক্ষার্থীর নাম"
               value={initialData.name}
               onChange={(e) => onChange({ ...initialData, name: e.target.value })}
-              className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs font-bold focus:ring-2 focus:ring-blue-500/10 focus:border-blue-500"
+              className={inputClassName}
             />
           </div>
 
-          <div className="flex flex-col gap-1">
-            <label className="text-[11px] font-bold text-slate-500">ইমেইল (Email ID)</label>
+          <div className="flex flex-col gap-1.5">
+            <label className="text-xs font-medium text-slate-600">ইমেইল (Email ID)</label>
             <input
               type="email"
               placeholder="ইমেইল এড্রেস"
               value={initialData.email}
               onChange={(e) => onChange({ ...initialData, email: e.target.value })}
-              className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs font-bold focus:ring-2 focus:ring-blue-500/10 focus:border-blue-500"
+              className={inputClassName}
             />
           </div>
 
-          <div className="flex flex-col gap-1">
-            <label className="text-[11px] font-bold text-slate-500">ফোন নাম্বার (Phone)</label>
+          <div className="flex flex-col gap-1.5">
+            <label className="text-xs font-medium text-slate-600">ফোন নাম্বার (Phone)</label>
             <input
               type="text"
               placeholder="মোবাইল নাম্বার"
               value={initialData.phone}
               onChange={(e) => onChange({ ...initialData, phone: e.target.value })}
-              className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs font-bold focus:ring-2 focus:ring-blue-500/10 focus:border-blue-500"
+              className={`${inputClassName} tabular-nums`}
             />
           </div>
 
-          <div className="flex flex-col gap-1">
-            <label className="text-[11px] font-bold text-slate-500">স্টুডেন্ট আইডি (Student ID)</label>
+          <div className="flex flex-col gap-1.5">
+            <label className="text-xs font-medium text-slate-600">স্টুডেন্ট আইডি (Student ID)</label>
             <input
               type="text"
-              placeholder="Student ID / Ref ID"
+              placeholder="Student ID"
               value={initialData.referralCode}
               onChange={(e) => onChange({ ...initialData, referralCode: e.target.value })}
-              className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs font-bold focus:ring-2 focus:ring-blue-500/10 focus:border-blue-500"
+              className={`${inputClassName} font-mono tabular-nums`}
             />
           </div>
         </div>
 
-        {/* TEAM LEADER (TL) & TEAM TRAINER (TR) PERMANENT SWITCHER & MANAGER */}
-        <div className="bg-amber-50/60 border border-amber-200/80 rounded-2xl p-3.5 flex flex-col gap-3">
-          <div className="flex items-center justify-between gap-2">
-            <span className="text-[11px] font-black text-amber-900 uppercase tracking-wider flex items-center gap-1.5">
-              <Award className="w-3.5 h-3.5 text-amber-600" />
-              টিম লিডার (TL) ও টিম ট্রেনার (TR) সুইচ ও সেভ প্যানেল
-            </span>
-            <button
-              type="button"
-              onClick={() => setShowTlTrModal(true)}
-              className="bg-amber-600 hover:bg-amber-700 text-white px-2.5 py-1 rounded-lg text-[10.5px] font-black flex items-center gap-1 shadow-2xs transition cursor-pointer shrink-0"
-            >
-              <Plus className="w-3 h-3" /> নতুন যোগ / ডিলিট
-            </button>
-          </div>
-
-          {saveNotice && (
-            <div className="bg-emerald-50 border border-emerald-200 text-emerald-800 text-[11px] font-bold px-3 py-1.5 rounded-xl flex items-center gap-1.5">
-              <Check className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
-              {saveNotice}
-            </div>
-          )}
-
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
-            {/* Team Leader Select + Quick Switch Buttons */}
-            <div className="flex flex-col gap-1.5 bg-white/80 border border-amber-200/70 rounded-xl p-2.5">
-              <label className="text-[11px] font-extrabold text-slate-700 flex items-center justify-between">
-                <span className="flex items-center gap-1">
-                  <UserCheck className="w-3.5 h-3.5 text-blue-600" />
-                  টিম লিডার (TL)
-                </span>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setActiveModalTab("tl");
-                    setShowTlTrModal(true);
-                  }}
-                  className="text-[10px] font-bold text-blue-600 hover:underline cursor-pointer"
-                >
-                  + এড/ম্যানেজ ({tlList.length})
-                </button>
-              </label>
-              <select
-                value={initialData.teamLeader || ""}
-                onChange={(e) => handleSelectTl(e.target.value)}
-                className="w-full bg-white border border-slate-200 rounded-lg px-2.5 py-1.5 text-xs font-bold text-slate-800 focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 cursor-pointer"
-              >
-                <option value="">-- টিম লিডার সিলেক্ট করুন --</option>
-                {tlList.map((tl, idx) => (
-                  <option key={idx} value={tl}>
-                    {tl}
-                  </option>
-                ))}
-              </select>
-
-              {/* One-Click Quick Switch Chips for Saved TLs */}
-              {tlList.length > 0 && (
-                <div className="flex flex-wrap gap-1 mt-0.5 max-h-20 overflow-y-auto">
-                  {tlList.map((tl, idx) => {
-                    const isActive = initialData.teamLeader === tl;
-                    return (
-                      <button
-                        key={idx}
-                        type="button"
-                        onClick={() => handleSelectTl(tl)}
-                        className={`px-2 py-0.5 rounded-md text-[10px] font-bold transition cursor-pointer border ${
-                          isActive
-                            ? "bg-[#0F4C81] text-white border-[#0F4C81] shadow-2xs"
-                            : "bg-slate-50 hover:bg-blue-50 text-slate-700 border-slate-200"
-                        }`}
-                      >
-                        {tl}
-                      </button>
-                    );
-                  })}
-                </div>
-              )}
-            </div>
-
-            {/* Team Trainer Select + Quick Switch Buttons */}
-            <div className="flex flex-col gap-1.5 bg-white/80 border border-amber-200/70 rounded-xl p-2.5">
-              <label className="text-[11px] font-extrabold text-slate-700 flex items-center justify-between">
-                <span className="flex items-center gap-1">
-                  <Sparkles className="w-3.5 h-3.5 text-emerald-600" />
-                  টিম ট্রেনার (TR)
-                </span>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setActiveModalTab("tr");
-                    setShowTlTrModal(true);
-                  }}
-                  className="text-[10px] font-bold text-emerald-700 hover:underline cursor-pointer"
-                >
-                  + এড/ম্যানেজ ({trList.length})
-                </button>
-              </label>
-              <select
-                value={initialData.teamTrainer || ""}
-                onChange={(e) => handleSelectTr(e.target.value)}
-                className="w-full bg-white border border-slate-200 rounded-lg px-2.5 py-1.5 text-xs font-bold text-slate-800 focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 cursor-pointer"
-              >
-                <option value="">-- টিম ট্রেনার সিলেক্ট করুন --</option>
-                {trList.map((tr, idx) => (
-                  <option key={idx} value={tr}>
-                    {tr}
-                  </option>
-                ))}
-              </select>
-
-              {/* One-Click Quick Switch Chips for Saved TRs */}
-              {trList.length > 0 && (
-                <div className="flex flex-wrap gap-1 mt-0.5 max-h-20 overflow-y-auto">
-                  {trList.map((tr, idx) => {
-                    const isActive = initialData.teamTrainer === tr;
-                    return (
-                      <button
-                        key={idx}
-                        type="button"
-                        onClick={() => handleSelectTr(tr)}
-                        className={`px-2 py-0.5 rounded-md text-[10px] font-bold transition cursor-pointer border ${
-                          isActive
-                            ? "bg-emerald-700 text-white border-emerald-700 shadow-2xs"
-                            : "bg-slate-50 hover:bg-emerald-50 text-slate-700 border-slate-200"
-                        }`}
-                      >
-                        {tr}
-                      </button>
-                    );
-                  })}
-                </div>
-              )}
-            </div>
-          </div>
-        </div>
-
-        {/* Team Code, Cashback, Amount */}
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-3.5">
-          <div className="flex flex-col gap-1">
-            <label className="text-[11px] font-bold text-slate-500">টিম কোড (Team Code)</label>
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
+          <div className="flex flex-col gap-1.5">
+            <label className="text-xs font-medium text-slate-600">টিম কোড (Team Code)</label>
             <input
               type="text"
               value={initialData.teamCode}
               onChange={(e) => onChange({ ...initialData, teamCode: e.target.value })}
-              className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs font-bold focus:ring-2 focus:ring-blue-500/10 focus:border-blue-500"
+              className={`${inputClassName} font-mono tabular-nums`}
             />
           </div>
 
-          <div className="flex flex-col gap-1">
-            <label className="text-[11px] font-bold text-slate-500">ক্যাশব্যাক (Cashback Received)</label>
+          <div className="flex flex-col gap-1.5">
+            <label className="text-xs font-medium text-slate-600">ক্যাশব্যাক (Cashback)</label>
             <input
               type="text"
               value={initialData.cashback}
               onChange={(e) => onChange({ ...initialData, cashback: e.target.value })}
-              className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs font-bold focus:ring-2 focus:ring-blue-500/10 focus:border-blue-500"
+              className={`${inputClassName} tabular-nums`}
             />
           </div>
 
-          <div className="flex flex-col gap-1">
-            <div className="flex items-center justify-between">
-              <label className="text-[11px] font-bold text-slate-500">মোট পেমেন্ট (Amount Paid)</label>
+          <div className="flex flex-col gap-1.5">
+            <div className="flex items-center justify-between gap-2">
+              <label className="text-xs font-medium text-slate-600">পেমেন্ট (Paid)</label>
               <div className="flex items-center gap-1">
-                <button
-                  type="button"
-                  onClick={() => onChange({ ...initialData, amountPaid: "599" })}
-                  className={`px-2 py-0.5 rounded-lg text-[10.5px] font-black transition-all ${
-                    initialData.amountPaid === "599"
-                      ? "bg-blue-600 text-white shadow-sm ring-1 ring-blue-600"
-                      : "bg-slate-100 text-slate-700 hover:bg-slate-200 border border-slate-200"
-                  }`}
-                >
-                  599 ৳
-                </button>
-                <button
-                  type="button"
-                  onClick={() => onChange({ ...initialData, amountPaid: "499" })}
-                  className={`px-2 py-0.5 rounded-lg text-[10.5px] font-black transition-all ${
-                    initialData.amountPaid === "499"
-                      ? "bg-blue-600 text-white shadow-sm ring-1 ring-blue-600"
-                      : "bg-slate-100 text-slate-700 hover:bg-slate-200 border border-slate-200"
-                  }`}
-                >
-                  499 ৳
-                </button>
+                {(["599", "499"] as const).map((amt) => (
+                  <button
+                    key={amt}
+                    type="button"
+                    onClick={() => onChange({ ...initialData, amountPaid: amt })}
+                    className={`px-2 py-0.5 rounded text-[11px] font-semibold tabular-nums transition cursor-pointer border ${
+                      initialData.amountPaid === amt
+                        ? "bg-[#0E2954] text-white border-[#0E2954]"
+                        : "bg-slate-50 text-slate-700 hover:bg-slate-100 border-slate-200"
+                    }`}
+                  >
+                    {amt}৳
+                  </button>
+                ))}
               </div>
             </div>
             <div className="relative">
@@ -730,24 +561,27 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                 type="text"
                 value={initialData.amountPaid}
                 onChange={(e) => onChange({ ...initialData, amountPaid: e.target.value })}
-                placeholder="599 বা 499 লিখুন"
-                className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs font-bold focus:ring-2 focus:ring-blue-500/10 focus:border-blue-500 pr-8"
+                placeholder="599 বা 499"
+                className={`${inputClassName} pr-8 tabular-nums`}
               />
-              <span className="absolute right-3 top-1/2 -translate-y-1/2 text-xs font-bold text-slate-400 pointer-events-none">
+              <span className="absolute right-3 top-1/2 -translate-y-1/2 text-xs font-semibold text-slate-400 pointer-events-none">
                 ৳
               </span>
             </div>
           </div>
         </div>
 
-        {/* Payment Method, Custom Date, Transaction ID */}
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-3.5">
-          <div className="flex flex-col gap-1">
-            <label className="text-[11px] font-bold text-slate-500">পেমেন্ট মেথড (Payment Method)</label>
+        {/* Payment Method + Quick Chips */}
+        <div className="flex flex-col gap-2">
+          <div className="flex items-center justify-between gap-2">
+            <label className="text-xs font-medium text-slate-600">পেমেন্ট মেথড (Payment Method)</label>
+            <span className="text-xs text-slate-500">ক্লিক করে সরাসরি বদলান</span>
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-12 gap-2.5 items-center">
             <select
               value={initialData.paymentMethod}
               onChange={(e) => {
-                const selectedMethod = e.target.value as any;
+                const selectedMethod = e.target.value as InvoiceData["paymentMethod"];
                 onChange({ ...initialData, paymentMethod: selectedMethod });
                 try {
                   localStorage.setItem("last_selected_payment_method", selectedMethod);
@@ -755,26 +589,64 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                   console.error(err);
                 }
               }}
-              className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs font-bold focus:ring-2 focus:ring-blue-500/10 focus:border-blue-500 cursor-pointer"
+              className="sm:col-span-5 h-10 bg-white border border-slate-200 rounded-lg px-3 text-xs font-semibold text-slate-900 focus:outline-none focus:border-[#0E2954] cursor-pointer"
             >
               <option value="Bkash">bKash (বিকাশ)</option>
               <option value="Nagad">Nagad (নগদ)</option>
               <option value="Rocket">Rocket (রকেট)</option>
               <option value="Upay">Upay (উপায়)</option>
               <option value="Bank">Bank (ব্যাংক)</option>
-              <option value="Upi">UPI</option>
+              <option value="Upi">UPI (ইউপিআই)</option>
               <option value="Google pay">Google Pay</option>
             </select>
-          </div>
 
-          <div className="flex flex-col gap-1">
-            <div className="flex items-center justify-between">
-              <label className="text-[11px] font-bold text-slate-500">তারিখ (Activation Date)</label>
+            <div className="sm:col-span-7 flex flex-wrap gap-1.5">
+              {(
+                [
+                  { value: "Bkash", label: "bKash" },
+                  { value: "Nagad", label: "Nagad" },
+                  { value: "Rocket", label: "Rocket" },
+                  { value: "Bank", label: "Bank" },
+                  { value: "Upi", label: "UPI" },
+                  { value: "Google pay", label: "GPay" },
+                ] as const
+              ).map((item) => {
+                const active = initialData.paymentMethod === item.value;
+                return (
+                  <button
+                    key={item.value}
+                    type="button"
+                    onClick={() => {
+                      onChange({ ...initialData, paymentMethod: item.value });
+                      try {
+                        localStorage.setItem("last_selected_payment_method", item.value);
+                      } catch (err) {
+                        console.error(err);
+                      }
+                    }}
+                    className={`px-2.5 py-1.5 min-h-[34px] rounded-lg text-xs font-semibold transition cursor-pointer border whitespace-nowrap shrink-0 ${
+                      active
+                        ? "bg-[#0E2954] text-white border-[#0E2954]"
+                        : "bg-slate-50 hover:bg-slate-100 text-slate-700 border-slate-200"
+                    }`}
+                  >
+                    {item.label}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+
+        {/* Date & Transaction ID */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+          <div className="flex flex-col gap-1.5">
+            <div className="flex items-center justify-between gap-2">
+              <label className="text-xs font-medium text-slate-600">তারিখ (Activation Date)</label>
               <button
                 type="button"
                 onClick={handleSetTodayDate}
-                className="text-[10px] font-black text-blue-600 hover:text-blue-800 flex items-center gap-0.5"
-                title="আজকের তারিখ অটোমেটিক সেট করুন"
+                className="text-xs font-semibold text-[#0E2954] hover:underline inline-flex items-center gap-1 cursor-pointer"
               >
                 <Calendar className="w-3 h-3" /> আজকের তারিখ
               </button>
@@ -783,338 +655,393 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
               type="text"
               value={initialData.date}
               onChange={(e) => onChange({ ...initialData, date: e.target.value })}
-              className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs font-bold focus:ring-2 focus:ring-blue-500/10 focus:border-blue-500"
+              className={`${inputClassName} tabular-nums`}
             />
           </div>
 
-          <div className="flex flex-col gap-1">
-            <label className="text-[11px] font-bold text-slate-500">ট্রানজেকশন আইডি</label>
+          <div className="flex flex-col gap-1.5">
+            <label className="text-xs font-medium text-slate-600">ট্রানজেকশন আইডি (TxID)</label>
             <div className="flex gap-1.5">
               <input
                 type="text"
                 value={initialData.transactionId}
                 onChange={(e) => onChange({ ...initialData, transactionId: e.target.value })}
-                className="flex-grow bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs font-mono font-bold focus:ring-2 focus:ring-blue-500/10 focus:border-blue-500"
+                className={`${inputClassName} font-mono tabular-nums flex-1`}
               />
               <button
                 type="button"
                 onClick={generateRandomTxId}
-                className="bg-slate-100 hover:bg-slate-200 text-slate-600 p-2 rounded-xl transition flex items-center justify-center active:scale-95"
-                title="র্যান্ডম আইডি জেনারেট করুন"
+                className="w-10 h-10 bg-slate-50 hover:bg-slate-100 border border-slate-200 text-slate-700 rounded-lg transition flex items-center justify-center shrink-0 cursor-pointer"
+                title="নতুন র‍্যান্ডম আইডি"
               >
                 <RefreshCw className="w-4 h-4" />
               </button>
             </div>
           </div>
         </div>
+      </div>
 
-        {/* 3. BRANDING SETTINGS (Company customization) */}
-        <div className="border-t border-slate-100 pt-4 flex flex-col gap-3">
-          <span className="text-xs font-black text-[#0F4C81] uppercase tracking-wider">
-            ৩. কোম্পানি ব্র্যান্ডিং কাস্টমাইজেশন
-          </span>
+      {/* 03. Team Leader & Team Trainer */}
+      <div className="p-5 flex flex-col gap-3.5">
+        <div className="flex items-center justify-between gap-2">
+          <h3 className="text-sm font-semibold text-slate-900">03. টিম লিডার (TL) ও টিম ট্রেনার (TR)</h3>
+          <button
+            type="button"
+            onClick={() => setShowTlTrModal(true)}
+            className="inline-flex items-center gap-1 text-xs font-semibold text-[#0E2954] hover:underline cursor-pointer whitespace-nowrap shrink-0"
+          >
+            <Plus className="w-3.5 h-3.5" /> নতুন যোগ / ডিলিট
+          </button>
+        </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
-            <div className="flex flex-col gap-1">
-              <label className="text-[11px] font-bold text-slate-500">কোম্পানির নাম (Company Name)</label>
-              <input
-                type="text"
-                value={initialData.companyName}
-                onChange={(e) => onChange({ ...initialData, companyName: e.target.value })}
-                className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs font-bold focus:ring-2 focus:ring-blue-500/10 focus:border-blue-500"
-              />
+        {saveNotice && (
+          <div className="bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-medium px-3 py-2 rounded-lg flex items-center gap-1.5">
+            <Check className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+            {saveNotice}
+          </div>
+        )}
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          {/* Team Leader */}
+          <div className="flex flex-col gap-2">
+            <div className="flex items-center justify-between">
+              <label className="text-xs font-medium text-slate-600">টিম লিডার (TL)</label>
+              <button
+                type="button"
+                onClick={() => {
+                  setActiveModalTab("tl");
+                  setShowTlTrModal(true);
+                }}
+                className="text-xs font-semibold text-[#2563EB] hover:underline cursor-pointer tabular-nums"
+              >
+                + ম্যানেজ ({tlList.length})
+              </button>
             </div>
-
-            <div className="flex flex-col gap-1">
-              <label className="text-[11px] font-bold text-slate-500">কোম্পানির ওয়েবসাইট (Website URL)</label>
-              <input
-                type="text"
-                value={initialData.companyWebsite}
-                onChange={(e) => onChange({ ...initialData, companyWebsite: e.target.value })}
-                className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs font-bold focus:ring-2 focus:ring-blue-500/10 focus:border-blue-500"
-              />
-            </div>
+            <select
+              value={initialData.teamLeader || ""}
+              onChange={(e) => handleSelectTl(e.target.value)}
+              className="w-full h-10 bg-white border border-slate-200 rounded-lg px-3 text-xs font-semibold text-slate-800 focus:outline-none focus:border-[#0E2954] cursor-pointer"
+            >
+              <option value="">-- টিম লিডার সিলেক্ট করুন --</option>
+              {tlList.map((tl, idx) => (
+                <option key={idx} value={tl}>
+                  {tl}
+                </option>
+              ))}
+            </select>
+            {tlList.length > 0 && (
+              <div className="flex flex-wrap gap-1.5 max-h-20 overflow-y-auto">
+                {tlList.map((tl, idx) => {
+                  const isActive = initialData.teamLeader === tl;
+                  return (
+                    <button
+                      key={idx}
+                      type="button"
+                      onClick={() => handleSelectTl(tl)}
+                      className={`px-2.5 py-1 rounded-md text-xs font-medium transition cursor-pointer border ${
+                        isActive
+                          ? "bg-[#0E2954] text-white border-[#0E2954]"
+                          : "bg-slate-50 hover:bg-slate-100 text-slate-700 border-slate-200"
+                      }`}
+                    >
+                      {tl}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
           </div>
 
-          <div className="mt-1.5">
-            {/* Permanent Custom Logo Upload & Delete Box */}
-            <div className="flex flex-col gap-2 bg-slate-50/80 border border-slate-200/80 rounded-xl p-3">
-              <span className="text-[11px] font-bold text-slate-600">
-                অফিসিয়াল লোগো আপলোড (ডিলিট না করা পর্যন্ত সবসময় সেভ থাকবে)
-              </span>
-              <input
-                type="file"
-                ref={logoInputRef}
-                onChange={handleLogoUpload}
-                accept="image/*"
-                className="hidden"
-              />
-              {initialData.logoUrl ? (
-                <div className="flex flex-wrap items-center justify-between gap-2.5 bg-white border border-emerald-200 rounded-xl p-2.5">
-                  <div className="flex items-center gap-2.5">
-                    <img
-                      src={initialData.logoUrl}
-                      alt="Saved Logo"
-                      className="w-10 h-10 rounded-full object-contain border border-slate-200 bg-white p-0.5"
-                      referrerPolicy="no-referrer"
-                    />
-                    <div className="flex flex-col">
-                      <span className="text-xs font-extrabold text-emerald-800 flex items-center gap-1">
-                        <Check className="w-3.5 h-3.5 text-emerald-600" />
-                        লোগো স্থায়ীভাবে সেভ আছে
-                      </span>
-                      <span className="text-[10px] text-slate-500 font-semibold">
-                        ডিলিট না করলে সবসময় এটিই থাকবে
-                      </span>
-                    </div>
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <button
-                      type="button"
-                      onClick={() => logoInputRef.current?.click()}
-                      className="text-[10.5px] font-bold text-[#0F4C81] bg-blue-50 hover:bg-blue-100 border border-blue-200 px-2.5 py-1.5 rounded-lg transition cursor-pointer flex items-center gap-1"
-                    >
-                      <Upload className="w-3 h-3" />
-                      পরিবর্তন
-                    </button>
-                    <button
-                      type="button"
-                      onClick={handleDeleteLogo}
-                      className="text-[10.5px] font-bold text-red-600 hover:text-red-700 bg-red-50 hover:bg-red-100 border border-red-200 px-2.5 py-1.5 rounded-lg transition cursor-pointer flex items-center gap-1"
-                    >
-                      <Trash2 className="w-3 h-3" />
-                      লোগো ডিলিট করুন
-                    </button>
-                  </div>
-                </div>
-              ) : (
-                <div className="flex items-center gap-3">
-                  <button
-                    type="button"
-                    onClick={() => logoInputRef.current?.click()}
-                    className="bg-white hover:bg-slate-100 border border-slate-200 text-slate-700 py-2 px-3.5 rounded-xl text-xs font-bold transition flex items-center gap-1.5 shadow-2xs active:scale-95 cursor-pointer"
-                  >
-                    <Upload className="w-3.5 h-3.5 text-blue-600" />
-                    নতুন লোগো আপলোড ও সেভ করুন
-                  </button>
-                  <span className="text-[10.5px] text-slate-400 font-semibold">
-                    বর্তমানে ডিফল্ট লোগো সক্রিয় আছে
-                  </span>
-                </div>
-              )}
+          {/* Team Trainer */}
+          <div className="flex flex-col gap-2">
+            <div className="flex items-center justify-between">
+              <label className="text-xs font-medium text-slate-600">টিম ট্রেনার (TR)</label>
+              <button
+                type="button"
+                onClick={() => {
+                  setActiveModalTab("tr");
+                  setShowTlTrModal(true);
+                }}
+                className="text-xs font-semibold text-emerald-700 hover:underline cursor-pointer tabular-nums"
+              >
+                + ম্যানেজ ({trList.length})
+              </button>
             </div>
+            <select
+              value={initialData.teamTrainer || ""}
+              onChange={(e) => handleSelectTr(e.target.value)}
+              className="w-full h-10 bg-white border border-slate-200 rounded-lg px-3 text-xs font-semibold text-slate-800 focus:outline-none focus:border-emerald-700 cursor-pointer"
+            >
+              <option value="">-- টিম ট্রেনার সিলেক্ট করুন --</option>
+              {trList.map((tr, idx) => (
+                <option key={idx} value={tr}>
+                  {tr}
+                </option>
+              ))}
+            </select>
+            {trList.length > 0 && (
+              <div className="flex flex-wrap gap-1.5 max-h-20 overflow-y-auto">
+                {trList.map((tr, idx) => {
+                  const isActive = initialData.teamTrainer === tr;
+                  return (
+                    <button
+                      key={idx}
+                      type="button"
+                      onClick={() => handleSelectTr(tr)}
+                      className={`px-2.5 py-1 rounded-md text-xs font-medium transition cursor-pointer border ${
+                        isActive
+                          ? "bg-emerald-700 text-white border-emerald-700"
+                          : "bg-slate-50 hover:bg-slate-100 text-slate-700 border-slate-200"
+                      }`}
+                    >
+                      {tr}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
           </div>
         </div>
       </div>
 
-      {/* SAVE / CONFIRM ACTION */}
-      <div className="border-t border-slate-100 pt-5 flex flex-col gap-3">
-        <button
-          type="button"
-          onClick={onSave}
-          disabled={isSaving}
-          className="w-full bg-gradient-to-r from-blue-600 to-[#0F4C81] hover:from-blue-700 hover:to-[#0C3D68] text-white py-3 px-6 rounded-2xl font-black text-sm tracking-wide transition flex items-center justify-center gap-2 shadow-lg shadow-blue-500/10 active:scale-98 disabled:opacity-50 cursor-pointer"
-        >
-          {isSaving ? (
-            <>
-              <RefreshCw className="w-4 h-4 animate-spin" />
-              ডাটাবেজে সেভ হচ্ছে...
-            </>
-          ) : (
-            <>
-              <Sparkles className="w-4 h-4" />
-              ইনভয়েস কনফার্ম ও লাইভ লিঙ্ক জেনারেট করুন
-            </>
-          )}
-        </button>
+      {/* 04. Company Branding & Permanent Logo */}
+      <div className="p-5 flex flex-col gap-3.5">
+        <h3 className="text-sm font-semibold text-slate-900">04. কোম্পানি ব্র্যান্ডিং ও লোগো</h3>
 
-        {/* DIRECT DOWNLOAD WITHOUT DATABASE SAVE */}
-        <button
-          type="button"
-          onClick={handleDownloadHD}
-          disabled={downloading}
-          className="w-full bg-gradient-to-r from-emerald-500 to-green-600 hover:from-emerald-600 hover:to-green-700 text-white py-3 px-6 rounded-2xl font-black text-sm tracking-wide transition flex items-center justify-center gap-2 shadow-lg shadow-emerald-500/10 active:scale-98 disabled:opacity-50 cursor-pointer"
-        >
-          {downloading ? (
-            <>
-              <RefreshCw className="w-4 h-4 animate-spin" />
-              এইচডি ছবি তৈরি হচ্ছে...
-            </>
-          ) : (
-            <>
-              <Download className="w-4 h-4" />
-              সেভ ছাড়া সরাসরি ডাউনলোড করুন (Direct Download)
-            </>
-          )}
-        </button>
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+          <div className="flex flex-col gap-1.5">
+            <label className="text-xs font-medium text-slate-600">কোম্পানির নাম</label>
+            <input
+              type="text"
+              value={initialData.companyName}
+              onChange={(e) => onChange({ ...initialData, companyName: e.target.value })}
+              className={inputClassName}
+            />
+          </div>
 
-        {/* SUCCESS OUTCOME / SHAREABLE LINK ZONE */}
-        {generatedId && (
-          <div className="bg-emerald-50 border border-emerald-100 p-5 rounded-2xl flex flex-col gap-4 animate-fade-in-up">
-            <div className="flex items-center gap-2.5 text-emerald-800">
-              <div className="w-6 h-6 rounded-full bg-emerald-500 flex items-center justify-center text-white">
-                <Check className="w-3.5 h-3.5" />
-              </div>
-              <span className="font-extrabold text-sm">ইনভয়েসটি সফলভাবে লাইভ ডাটাবেজে যুক্ত হয়েছে!</span>
-            </div>
+          <div className="flex flex-col gap-1.5">
+            <label className="text-xs font-medium text-slate-600">ওয়েবসাইট</label>
+            <input
+              type="text"
+              value={initialData.companyWebsite}
+              onChange={(e) => onChange({ ...initialData, companyWebsite: e.target.value })}
+              className={inputClassName}
+            />
+          </div>
+        </div>
 
-            {/* Link Copy Bar */}
-            <div className="flex flex-col gap-1.5">
-              <label className="text-[10px] font-extrabold text-emerald-800 uppercase tracking-wider">
-                লাইভ ভেরিফিকেশন লিঙ্ক (Live Verification Link)
-              </label>
-              <div className="flex flex-col sm:flex-row gap-2">
-                <input
-                  type="text"
-                  readOnly
-                  value={shareUrl}
-                  className="flex-grow bg-white border border-emerald-200/50 rounded-xl px-3 py-2.5 text-xs font-semibold text-emerald-900 shadow-inner select-all outline-none"
-                />
-                <div className="flex gap-2">
-                  <button
-                    type="button"
-                    onClick={handleCopyLink}
-                    className="flex-1 sm:flex-none bg-emerald-600 hover:bg-emerald-700 text-white px-3.5 py-2.5 rounded-xl text-xs font-bold transition flex items-center justify-center gap-1.5 shadow-sm active:scale-95 cursor-pointer whitespace-nowrap"
-                  >
-                    {copied ? (
-                      <>
-                        <Check className="w-4 h-4" />
-                        কপি হয়েছে
-                      </>
-                    ) : (
-                      <>
-                        <Copy className="w-4 h-4" />
-                        লিঙ্ক কপি
-                      </>
-                    )}
-                  </button>
-                  <a
-                    href={shareUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="flex-1 sm:flex-none bg-blue-600 hover:bg-blue-700 text-white px-3.5 py-2.5 rounded-xl text-xs font-bold transition flex items-center justify-center gap-1.5 shadow-sm active:scale-95 cursor-pointer whitespace-nowrap"
-                  >
-                    <ExternalLink className="w-4 h-4" />
-                    পেজ দেখুন (Open)
-                  </a>
-                </div>
+        <input
+          type="file"
+          ref={logoInputRef}
+          onChange={handleLogoUpload}
+          accept="image/*"
+          className="hidden"
+        />
+
+        {initialData.logoUrl ? (
+          <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+            <div className="flex items-center gap-3">
+              <img
+                src={initialData.logoUrl}
+                alt="Saved Logo"
+                className="w-10 h-10 rounded-full object-contain border border-slate-200 bg-white p-0.5"
+                referrerPolicy="no-referrer"
+              />
+              <div className="flex flex-col">
+                <span className="text-xs font-semibold text-slate-900">স্থায়ী লোগো সংরক্ষিত আছে</span>
+                <span className="text-xs text-slate-500">ডিলিট না করলে এটিই থাকবে</span>
               </div>
             </div>
-
-            {/* HD Download Button */}
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => logoInputRef.current?.click()}
+                className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-700 bg-slate-50 hover:bg-slate-100 border border-slate-200 px-3 py-1.5 min-h-[36px] rounded-lg transition cursor-pointer whitespace-nowrap"
+              >
+                <Upload className="w-3.5 h-3.5" />
+                পরিবর্তন
+              </button>
+              <button
+                type="button"
+                onClick={handleDeleteLogo}
+                className="inline-flex items-center gap-1.5 text-xs font-semibold text-red-700 bg-red-50 hover:bg-red-100 border border-red-200 px-3 py-1.5 min-h-[36px] rounded-lg transition cursor-pointer whitespace-nowrap"
+              >
+                <Trash2 className="w-3.5 h-3.5" />
+                ডিলিট
+              </button>
+            </div>
+          </div>
+        ) : (
+          <div className="flex flex-wrap items-center gap-3 pt-1">
             <button
-              onClick={handleDownloadHD}
-              disabled={downloading}
-              className="w-full bg-[#002B4D] hover:bg-[#001D36] text-white py-2.5 px-4 rounded-xl text-xs font-black transition flex items-center justify-center gap-1.5 shadow-md active:scale-95 disabled:opacity-50 cursor-pointer"
+              type="button"
+              onClick={() => logoInputRef.current?.click()}
+              className="inline-flex items-center gap-1.5 bg-slate-50 hover:bg-slate-100 border border-slate-200 text-slate-800 py-2 px-3.5 min-h-[40px] rounded-lg text-xs font-semibold transition cursor-pointer whitespace-nowrap"
             >
-              {downloading ? (
-                <>
-                  <RefreshCw className="w-4 h-4 animate-spin" />
-                  এইচডি ছবি তৈরি হচ্ছে...
-                </>
-              ) : (
-                <>
-                  <Download className="w-4 h-4" />
-                  এইচডি কোয়ালিটিতে ডাউনলোড করুন (Download HD PNG)
-                </>
-              )}
+              <Upload className="w-3.5 h-3.5 text-[#0E2954]" />
+              লোগো আপলোড ও সেভ করুন
             </button>
+            <span className="text-xs text-slate-500">বর্তমানে ডিফল্ট লোগো সক্রিয়</span>
           </div>
         )}
       </div>
 
-      {/* --- TL & TR MANAGEMENT MODAL --- */}
+      {/* Primary Action Footer */}
+      <div className="p-5 bg-slate-50/70 rounded-b-2xl flex flex-col gap-3">
+        <div className="grid grid-cols-1 sm:grid-cols-12 gap-2.5">
+          <button
+            type="button"
+            onClick={onSave}
+            disabled={isSaving}
+            className="sm:col-span-7 min-h-[44px] bg-[#0E2954] hover:bg-[#0B2042] text-white py-2.5 px-4 rounded-xl font-bold text-xs sm:text-sm transition flex items-center justify-center gap-2 disabled:opacity-50 cursor-pointer whitespace-nowrap"
+          >
+            {isSaving ? (
+              <>
+                <RefreshCw className="w-4 h-4 animate-spin" />
+                সেভ হচ্ছে...
+              </>
+            ) : (
+              "ইনভয়েস কনফার্ম ও লিঙ্ক তৈরি"
+            )}
+          </button>
+
+          <button
+            type="button"
+            onClick={handleDownloadHD}
+            disabled={downloading}
+            className="sm:col-span-5 min-h-[44px] bg-emerald-600 hover:bg-emerald-700 text-white py-2.5 px-4 rounded-xl font-bold text-xs sm:text-sm transition flex items-center justify-center gap-2 disabled:opacity-50 cursor-pointer whitespace-nowrap"
+          >
+            {downloading ? (
+              <>
+                <RefreshCw className="w-4 h-4 animate-spin" />
+                তৈরি হচ্ছে...
+              </>
+            ) : (
+              <>
+                <Download className="w-4 h-4" />
+                ডাউনলোড PNG
+              </>
+            )}
+          </button>
+        </div>
+
+        {generatedId && (
+          <div className="pt-3 border-t border-slate-200 flex flex-col gap-2">
+            <span className="text-xs font-semibold text-emerald-700">
+              লাইভ ভেরিফিকেশন লিঙ্ক প্রস্তুত
+            </span>
+            <div className="flex flex-col sm:flex-row gap-2">
+              <input
+                type="text"
+                readOnly
+                value={shareUrl}
+                className="flex-1 h-10 bg-white border border-slate-200 rounded-lg px-3 text-xs font-mono text-slate-800 select-all outline-none"
+              />
+              <div className="flex gap-2">
+                <button
+                  type="button"
+                  onClick={handleCopyLink}
+                  className="flex-1 sm:flex-none min-h-[40px] bg-emerald-600 hover:bg-emerald-700 text-white px-3.5 py-2 rounded-lg text-xs font-semibold transition flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap"
+                >
+                  {copied ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
+                  {copied ? "কপি হয়েছে" : "লিঙ্ক কপি"}
+                </button>
+                <a
+                  href={shareUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="flex-1 sm:flex-none min-h-[40px] bg-white hover:bg-slate-50 border border-slate-200 text-slate-800 px-3.5 py-2 rounded-lg text-xs font-semibold transition flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap"
+                >
+                  <ExternalLink className="w-3.5 h-3.5" />
+                  খুলুন
+                </a>
+              </div>
+            </div>
+          </div>
+        )}
+      </div>
+
+      {/* TL & TR MANAGEMENT MODAL */}
       {showTlTrModal && (
-        <div className="fixed inset-0 bg-slate-950/80 backdrop-blur-md z-[1000] flex items-center justify-center p-4 animate-fade-in">
-          <div className="bg-white rounded-3xl p-6 max-w-md w-full shadow-2xl border border-slate-100 flex flex-col gap-5 relative text-slate-800">
-            {/* Modal Header */}
-            <div className="flex items-center justify-between pb-3 border-b border-slate-100">
-              <div className="flex items-center gap-2.5">
-                <div className="w-9 h-9 rounded-xl bg-amber-50 flex items-center justify-center text-amber-600">
-                  <Users className="w-5 h-5" />
-                </div>
-                <div>
-                  <h3 className="font-extrabold text-base text-[#0F4C81]">TL & TR নাম ব্যবস্থাপনা</h3>
-                  <p className="text-[11px] text-slate-500 font-medium">টিম লিডার ও ট্রেনারদের নাম সংরক্ষণ করুন</p>
-                </div>
+        <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-xs z-[1000] flex items-center justify-center p-4 animate-fade-in">
+          <div className="bg-white rounded-2xl p-6 max-w-md w-full shadow-xl border border-slate-200 flex flex-col gap-5 relative text-slate-800">
+            <div className="flex items-center justify-between pb-3 border-b border-slate-200">
+              <div>
+                <h3 className="font-bold text-base text-slate-900">TL ও TR নাম ব্যবস্থাপনা</h3>
+                <p className="text-xs text-slate-500 mt-0.5">টিম লিডার ও ট্রেনারদের নাম সেভ ও সুইচ করুন</p>
               </div>
               <button
                 type="button"
                 onClick={() => setShowTlTrModal(false)}
-                className="w-8 h-8 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-500 flex items-center justify-center transition cursor-pointer"
+                className="w-9 h-9 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-600 flex items-center justify-center transition cursor-pointer"
+                aria-label="Close"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
 
-            {/* Tab selector */}
-            <div className="grid grid-cols-2 bg-slate-100 p-1 rounded-2xl gap-1">
+            <div className="grid grid-cols-2 bg-slate-100 p-1 rounded-xl gap-1">
               <button
                 type="button"
                 onClick={() => setActiveModalTab("tl")}
-                className={`py-2 px-3 rounded-xl text-xs font-black transition flex items-center justify-center gap-1.5 ${
+                className={`py-2 px-3 rounded-lg text-xs font-semibold transition cursor-pointer tabular-nums ${
                   activeModalTab === "tl"
-                    ? "bg-white text-[#0F4C81] shadow-sm"
+                    ? "bg-white text-slate-900 shadow-xs"
                     : "text-slate-600 hover:text-slate-900"
                 }`}
               >
-                <UserCheck className="w-3.5 h-3.5 text-blue-600" />
                 টিম লিডার ({tlList.length})
               </button>
               <button
                 type="button"
                 onClick={() => setActiveModalTab("tr")}
-                className={`py-2 px-3 rounded-xl text-xs font-black transition flex items-center justify-center gap-1.5 ${
+                className={`py-2 px-3 rounded-lg text-xs font-semibold transition cursor-pointer tabular-nums ${
                   activeModalTab === "tr"
-                    ? "bg-white text-[#0F4C81] shadow-sm"
+                    ? "bg-white text-slate-900 shadow-xs"
                     : "text-slate-600 hover:text-slate-900"
                 }`}
               >
-                <Sparkles className="w-3.5 h-3.5 text-amber-600" />
                 টিম ট্রেনার ({trList.length})
               </button>
             </div>
 
-            {/* Tab 1: Team Leader Manager */}
             {activeModalTab === "tl" && (
               <div className="flex flex-col gap-4">
                 <div className="flex gap-2">
                   <input
                     type="text"
-                    placeholder="নতুন টিম লিডারের নাম লিখুন..."
+                    placeholder="নতুন টিম লিডারের নাম..."
                     value={newTlInput}
                     onChange={(e) => setNewTlInput(e.target.value)}
                     onKeyDown={(e) => e.key === "Enter" && (e.preventDefault(), handleAddTl())}
-                    className="flex-grow bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs font-bold focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500"
+                    className="flex-1 h-10 bg-white border border-slate-200 rounded-lg px-3 text-xs font-semibold focus:outline-none focus:border-[#0E2954]"
                   />
                   <button
                     type="button"
                     onClick={handleAddTl}
-                    className="bg-emerald-600 hover:bg-emerald-700 text-white px-4 py-2 rounded-xl text-xs font-black flex items-center gap-1 shadow-sm active:scale-95 cursor-pointer whitespace-nowrap"
+                    className="bg-[#0E2954] hover:bg-[#0B2042] text-white px-4 h-10 rounded-lg text-xs font-semibold flex items-center gap-1 cursor-pointer whitespace-nowrap"
                   >
-                    <Check className="w-4 h-4" /> সেভ করুন
+                    <Check className="w-4 h-4" /> সেভ
                   </button>
                 </div>
 
-                <div className="flex flex-col gap-2 max-h-56 overflow-y-auto pr-1">
+                <div className="flex flex-col gap-2 max-h-56 overflow-y-auto">
                   <div className="flex items-center justify-between gap-2">
-                    <span className="text-[10px] font-black text-slate-400 uppercase tracking-wider">
-                      স্থায়ীভাবে সংরক্ষিত টিম লিডার (ক্লিক করে সুইচ করুন)
-                    </span>
-                    {tlList.length > 0 && (
-                      confirmClearType === "tl" ? (
+                    <span className="text-xs font-medium text-slate-500">সংরক্ষিত টিম লিডার</span>
+                    {tlList.length > 0 &&
+                      (confirmClearType === "tl" ? (
                         <div className="flex items-center gap-1.5">
                           <button
                             type="button"
                             onClick={handleClearAllTls}
-                            className="text-[10px] font-black text-white bg-red-600 hover:bg-red-700 px-2 py-0.5 rounded cursor-pointer"
+                            className="text-xs font-semibold text-white bg-red-600 hover:bg-red-700 px-2.5 py-1 rounded cursor-pointer"
                           >
-                            হ্যাঁ, সব মুছুন
+                            হ্যাঁ, মুছুন
                           </button>
                           <button
                             type="button"
                             onClick={() => setConfirmClearType(null)}
-                            className="text-[10px] font-bold text-slate-600 bg-slate-200 hover:bg-slate-300 px-2 py-0.5 rounded cursor-pointer"
+                            className="text-xs font-medium text-slate-700 bg-slate-200 hover:bg-slate-300 px-2.5 py-1 rounded cursor-pointer"
                           >
                             না
                           </button>
@@ -1123,16 +1050,15 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                         <button
                           type="button"
                           onClick={() => setConfirmClearType("tl")}
-                          className="text-[10px] font-bold text-red-600 hover:underline cursor-pointer"
+                          className="text-xs font-semibold text-red-600 hover:underline cursor-pointer"
                         >
-                          সব ক্লিয়ার করুন
+                          সব ক্লিয়ার
                         </button>
-                      )
-                    )}
+                      ))}
                   </div>
                   {tlList.length === 0 ? (
-                    <p className="text-xs text-slate-400 italic py-3 text-center">
-                      এখনো কোনো টিম লিডারের নাম যুক্ত করা হয়নি
+                    <p className="text-xs text-slate-400 py-4 text-center">
+                      এখনো কোনো টিম লিডার যোগ করা হয়নি
                     </p>
                   ) : (
                     tlList.map((item, idx) => {
@@ -1140,10 +1066,10 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                       return (
                         <div
                           key={idx}
-                          className={`flex items-center justify-between px-3 py-2 rounded-xl text-xs font-bold transition border ${
+                          className={`flex items-center justify-between px-3 py-2 rounded-lg text-xs font-semibold transition border ${
                             isSelected
-                              ? "bg-blue-50 border-blue-300 text-[#0F4C81]"
-                              : "bg-slate-50 border-slate-200/80 text-slate-800 hover:border-blue-200"
+                              ? "bg-blue-50/70 border-blue-200 text-[#0E2954]"
+                              : "bg-slate-50 border-slate-200 text-slate-800"
                           }`}
                         >
                           <button
@@ -1151,25 +1077,16 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                             onClick={() => handleSelectTl(item)}
                             className="flex items-center gap-2 flex-1 text-left cursor-pointer"
                           >
-                            <span
-                              className={`w-5 h-5 rounded-full text-[10px] flex items-center justify-center font-black shrink-0 ${
-                                isSelected ? "bg-[#0F4C81] text-white" : "bg-blue-100 text-blue-700"
-                              }`}
-                            >
-                              {isSelected ? "✓" : idx + 1}
-                            </span>
+                            <span className="tabular-nums text-slate-400">{idx + 1}.</span>
                             <span>{item}</span>
                             {isSelected && (
-                              <span className="text-[9.5px] font-extrabold bg-[#0F4C81] text-white px-1.5 py-0.5 rounded ml-1">
-                                Active
-                              </span>
+                              <span className="text-[11px] font-semibold text-[#2563EB]">· Active</span>
                             )}
                           </button>
                           <button
                             type="button"
                             onClick={() => handleDeleteTl(item)}
-                            className="text-red-500 hover:text-red-700 px-2 py-1 rounded-lg hover:bg-red-50 transition cursor-pointer flex items-center gap-1 text-[10px] font-bold"
-                            title="ডিলিট করুন"
+                            className="text-red-600 hover:bg-red-50 px-2 py-1 rounded transition cursor-pointer inline-flex items-center gap-1 text-xs font-medium"
                           >
                             <Trash2 className="w-3.5 h-3.5" />
                             ডিলিট
@@ -1182,46 +1099,43 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
               </div>
             )}
 
-            {/* Tab 2: Team Trainer Manager */}
             {activeModalTab === "tr" && (
               <div className="flex flex-col gap-4">
                 <div className="flex gap-2">
                   <input
                     type="text"
-                    placeholder="নতুন টিম ট্রেনারের নাম লিখুন..."
+                    placeholder="নতুন টিম ট্রেনারের নাম..."
                     value={newTrInput}
                     onChange={(e) => setNewTrInput(e.target.value)}
                     onKeyDown={(e) => e.key === "Enter" && (e.preventDefault(), handleAddTr())}
-                    className="flex-grow bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs font-bold focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500"
+                    className="flex-1 h-10 bg-white border border-slate-200 rounded-lg px-3 text-xs font-semibold focus:outline-none focus:border-emerald-700"
                   />
                   <button
                     type="button"
                     onClick={handleAddTr}
-                    className="bg-emerald-600 hover:bg-emerald-700 text-white px-4 py-2 rounded-xl text-xs font-black flex items-center gap-1 shadow-sm active:scale-95 cursor-pointer whitespace-nowrap"
+                    className="bg-emerald-600 hover:bg-emerald-700 text-white px-4 h-10 rounded-lg text-xs font-semibold flex items-center gap-1 cursor-pointer whitespace-nowrap"
                   >
-                    <Check className="w-4 h-4" /> সেভ করুন
+                    <Check className="w-4 h-4" /> সেভ
                   </button>
                 </div>
 
-                <div className="flex flex-col gap-2 max-h-56 overflow-y-auto pr-1">
+                <div className="flex flex-col gap-2 max-h-56 overflow-y-auto">
                   <div className="flex items-center justify-between gap-2">
-                    <span className="text-[10px] font-black text-slate-400 uppercase tracking-wider">
-                      স্থায়ীভাবে সংরক্ষিত টিম ট্রেনার (ক্লিক করে সুইচ করুন)
-                    </span>
-                    {trList.length > 0 && (
-                      confirmClearType === "tr" ? (
+                    <span className="text-xs font-medium text-slate-500">সংরক্ষিত টিম ট্রেনার</span>
+                    {trList.length > 0 &&
+                      (confirmClearType === "tr" ? (
                         <div className="flex items-center gap-1.5">
                           <button
                             type="button"
                             onClick={handleClearAllTrs}
-                            className="text-[10px] font-black text-white bg-red-600 hover:bg-red-700 px-2 py-0.5 rounded cursor-pointer"
+                            className="text-xs font-semibold text-white bg-red-600 hover:bg-red-700 px-2.5 py-1 rounded cursor-pointer"
                           >
-                            হ্যাঁ, সব মুছুন
+                            হ্যাঁ, মুছুন
                           </button>
                           <button
                             type="button"
                             onClick={() => setConfirmClearType(null)}
-                            className="text-[10px] font-bold text-slate-600 bg-slate-200 hover:bg-slate-300 px-2 py-0.5 rounded cursor-pointer"
+                            className="text-xs font-medium text-slate-700 bg-slate-200 hover:bg-slate-300 px-2.5 py-1 rounded cursor-pointer"
                           >
                             না
                           </button>
@@ -1230,16 +1144,15 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                         <button
                           type="button"
                           onClick={() => setConfirmClearType("tr")}
-                          className="text-[10px] font-bold text-red-600 hover:underline cursor-pointer"
+                          className="text-xs font-semibold text-red-600 hover:underline cursor-pointer"
                         >
-                          সব ক্লিয়ার করুন
+                          সব ক্লিয়ার
                         </button>
-                      )
-                    )}
+                      ))}
                   </div>
                   {trList.length === 0 ? (
-                    <p className="text-xs text-slate-400 italic py-3 text-center">
-                      এখনো কোনো টিম ট্রেনারের নাম যুক্ত করা হয়নি
+                    <p className="text-xs text-slate-400 py-4 text-center">
+                      এখনো কোনো টিম ট্রেনার যোগ করা হয়নি
                     </p>
                   ) : (
                     trList.map((item, idx) => {
@@ -1247,10 +1160,10 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                       return (
                         <div
                           key={idx}
-                          className={`flex items-center justify-between px-3 py-2 rounded-xl text-xs font-bold transition border ${
+                          className={`flex items-center justify-between px-3 py-2 rounded-lg text-xs font-semibold transition border ${
                             isSelected
-                              ? "bg-emerald-50 border-emerald-300 text-emerald-900"
-                              : "bg-slate-50 border-slate-200/80 text-slate-800 hover:border-emerald-200"
+                              ? "bg-emerald-50/70 border-emerald-200 text-emerald-900"
+                              : "bg-slate-50 border-slate-200 text-slate-800"
                           }`}
                         >
                           <button
@@ -1258,25 +1171,16 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                             onClick={() => handleSelectTr(item)}
                             className="flex items-center gap-2 flex-1 text-left cursor-pointer"
                           >
-                            <span
-                              className={`w-5 h-5 rounded-full text-[10px] flex items-center justify-center font-black shrink-0 ${
-                                isSelected ? "bg-emerald-700 text-white" : "bg-amber-100 text-amber-700"
-                              }`}
-                            >
-                              {isSelected ? "✓" : idx + 1}
-                            </span>
+                            <span className="tabular-nums text-slate-400">{idx + 1}.</span>
                             <span>{item}</span>
                             {isSelected && (
-                              <span className="text-[9.5px] font-extrabold bg-emerald-700 text-white px-1.5 py-0.5 rounded ml-1">
-                                Active
-                              </span>
+                              <span className="text-[11px] font-semibold text-emerald-700">· Active</span>
                             )}
                           </button>
                           <button
                             type="button"
                             onClick={() => handleDeleteTr(item)}
-                            className="text-red-500 hover:text-red-700 px-2 py-1 rounded-lg hover:bg-red-50 transition cursor-pointer flex items-center gap-1 text-[10px] font-bold"
-                            title="ডিলিট করুন"
+                            className="text-red-600 hover:bg-red-50 px-2 py-1 rounded transition cursor-pointer inline-flex items-center gap-1 text-xs font-medium"
                           >
                             <Trash2 className="w-3.5 h-3.5" />
                             ডিলিট
@@ -1289,17 +1193,13 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
               </div>
             )}
 
-            {/* Modal footer */}
-            <div className="pt-2 border-t border-slate-100 flex items-center justify-between gap-2">
-              <span className="text-[10.5px] font-bold text-slate-500">
-                ডিলিট বা ক্লিয়ার না করা পর্যন্ত নাম স্থায়ীভাবে সেভ থাকবে
-              </span>
+            <div className="pt-3 border-t border-slate-200">
               <button
                 type="button"
                 onClick={handleSaveAndCloseModal}
-                className="bg-[#0F4C81] hover:bg-[#0A3960] text-white px-5 py-2.5 rounded-xl text-xs font-black transition active:scale-95 cursor-pointer shadow-md whitespace-nowrap"
+                className="w-full min-h-[42px] bg-[#0E2954] hover:bg-[#0B2042] text-white py-2.5 rounded-xl font-semibold text-xs transition cursor-pointer"
               >
-                সেভ ও সম্পন্ন (Save)
+                সেভ ও বন্ধ করুন
               </button>
             </div>
           </div>
