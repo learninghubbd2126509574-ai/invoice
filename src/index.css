@@ -39,6 +39,22 @@
   animation: slideIn 0.28s cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
 
+@keyframes pinShake {
+  0%, 100% {
+    transform: translateX(0);
+  }
+  20%, 60% {
+    transform: translateX(-7px);
+  }
+  40%, 80% {
+    transform: translateX(7px);
+  }
+}
+
+.animate-pin-shake {
+  animation: pinShake 0.36s ease-in-out;
+}
+
 /* Optimize scroll behavior and system interaction smoothness */
 html {
   scroll-behavior: smooth;

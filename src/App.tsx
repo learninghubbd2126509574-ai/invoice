@@ -3,6 +3,7 @@ import { InvoiceData } from "./types";
 import { AdminPanel } from "./components/AdminPanel";
 import { InvoicePreview } from "./components/InvoicePreview";
 import { PaymentMethodLogo } from "./components/BrandLogos";
+import { PinLockScreen } from "./components/PinLockScreen";
 import { getTodayFormattedDate } from "./utils/dateUtils";
 import {
   ADMIN_SETTINGS_RECORD_ID,
@@ -22,6 +23,7 @@ import {
   Trash2,
   Eye,
   FileText,
+  LogOut,
 } from "lucide-react";
 import { toBlob, toPng } from "html-to-image";
 import { supabase } from "./lib/supabase";
@@ -143,13 +145,16 @@ export default function App() {
   const [invoiceData, setInvoiceData] = useState<InvoiceData>(() => {
     const initialSettings = getInitialAdminSettingsSync();
     let savedPaymentMethod: string = "";
+    let savedAmountPaid: string = "";
     try {
       savedPaymentMethod = localStorage.getItem("last_selected_payment_method") || "";
+      savedAmountPaid = localStorage.getItem("last_selected_amount_paid") || "";
     } catch (e) {
       console.error(e);
     }
     return {
       ...DEFAULT_INVOICE_DATA,
+      amountPaid: savedAmountPaid || DEFAULT_INVOICE_DATA.amountPaid || "599",
       paymentMethod:
         (savedPaymentMethod as InvoiceData["paymentMethod"]) ||
         DEFAULT_INVOICE_DATA.paymentMethod ||
@@ -160,12 +165,44 @@ export default function App() {
       logoUrl: initialSettings.logoUrl || "",
     };
   });
+  const [isUnlocked, setIsUnlocked] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem("admin_pin_unlocked") === "true";
+    } catch {
+      return false;
+    }
+  });
   const [isSaving, setIsSaving] = useState(false);
   const [generatedId, setGeneratedId] = useState<string | null>(null);
-  const [verificationId, setVerificationId] = useState<string | null>(null);
+  const [verificationId, setVerificationId] = useState<string | null>(() => {
+    if (typeof window !== "undefined") {
+      return new URLSearchParams(window.location.search).get("id");
+    }
+    return null;
+  });
   const [copiedCaption, setCopiedCaption] = useState(false);
   const [copiedLinkOnly, setCopiedLinkOnly] = useState(false);
   const [mobileTab, setMobileTab] = useState<"editor" | "preview">("editor");
+
+  const handleUnlock = () => {
+    try {
+      localStorage.setItem("admin_pin_unlocked", "true");
+    } catch (e) {
+      console.error(e);
+    }
+    setIsUnlocked(true);
+  };
+
+  const handleLogout = () => {
+    try {
+      localStorage.removeItem("admin_pin_unlocked");
+    } catch (e) {
+      console.error(e);
+    }
+    setGeneratedId(null);
+    setShowClearConfirm(false);
+    setIsUnlocked(false);
+  };
 
   // Verification lookup states
   const [verifiedData, setVerifiedData] = useState<InvoiceData | null>(null);
@@ -217,16 +254,25 @@ export default function App() {
       }
 
       showToast("ডাটাবেজ ক্লিয়ার হয়েছে (লোগো ও TL/TR সেভ আছে)", "success");
-      setInvoiceData((prev) => ({
-        ...DEFAULT_INVOICE_DATA,
-        paymentMethod: prev.paymentMethod || DEFAULT_INVOICE_DATA.paymentMethod,
-        teamTrainer: prev.teamTrainer || "",
-        teamLeader: prev.teamLeader || "",
-        logoUrl: prev.logoUrl || "",
-        companyName: prev.companyName || DEFAULT_INVOICE_DATA.companyName,
-        companyWebsite: prev.companyWebsite || DEFAULT_INVOICE_DATA.companyWebsite,
-        date: getTodayFormattedDate(),
-      }));
+      setInvoiceData((prev) => {
+        let savedAmount = "";
+        try {
+          savedAmount = localStorage.getItem("last_selected_amount_paid") || "";
+        } catch {
+          savedAmount = "";
+        }
+        return {
+          ...DEFAULT_INVOICE_DATA,
+          amountPaid: savedAmount || prev.amountPaid || DEFAULT_INVOICE_DATA.amountPaid,
+          paymentMethod: prev.paymentMethod || DEFAULT_INVOICE_DATA.paymentMethod,
+          teamTrainer: prev.teamTrainer || "",
+          teamLeader: prev.teamLeader || "",
+          logoUrl: prev.logoUrl || "",
+          companyName: prev.companyName || DEFAULT_INVOICE_DATA.companyName,
+          companyWebsite: prev.companyWebsite || DEFAULT_INVOICE_DATA.companyWebsite,
+          date: getTodayFormattedDate(),
+        };
+      });
       setGeneratedId(null);
     } catch (err: any) {
       console.error(err);
@@ -812,7 +858,12 @@ export default function App() {
     );
   }
 
-  // --- RENDER 2: ADMIN CREATOR STUDIO ---
+  // --- RENDER 2: PIN LOCK SCREEN (ADMIN STUDIO ONLY; SHARED ?id= LINKS BYPASS) ---
+  if (!isUnlocked) {
+    return <PinLockScreen onUnlock={handleUnlock} />;
+  }
+
+  // --- RENDER 3: ADMIN CREATOR STUDIO ---
   const shareUrl = generatedId
     ? `${typeof window !== "undefined" ? window.location.href.split("?")[0] : ""}?id=${generatedId}`
     : "";
@@ -872,19 +923,31 @@ export default function App() {
             </nav>
           </div>
 
-          {/* Zone 3: Single Primary Utility Action */}
-          <div className="flex items-center shrink-0">
+          {/* Zone 3: Icon-Only Utility Actions (Clear Database + Logout) */}
+          <div className="flex items-center gap-2 shrink-0">
             <button
               type="button"
               onClick={() => setShowClearConfirm(true)}
               disabled={isClearing}
-              className="inline-flex items-center gap-1.5 bg-white hover:bg-red-50 border border-slate-200 hover:border-red-200 px-3 py-1.5 min-h-[36px] rounded-lg text-xs font-semibold text-slate-700 hover:text-red-700 transition disabled:opacity-50 cursor-pointer whitespace-nowrap shrink-0"
+              title="ডাটাবেজ ক্লিয়ার"
+              aria-label="ডাটাবেজ ক্লিয়ার"
+              className="w-9 h-9 inline-flex items-center justify-center bg-white hover:bg-red-50 border border-slate-200 hover:border-red-200 rounded-lg text-slate-700 hover:text-red-700 transition disabled:opacity-50 cursor-pointer shrink-0"
             >
-              <Trash2 className="w-3.5 h-3.5" />
-              <span className="hidden sm:inline">
-                {isClearing ? "ক্লিয়ার হচ্ছে..." : "ডাটাবেজ ক্লিয়ার"}
-              </span>
-              <span className="sm:hidden">{isClearing ? "..." : "ক্লিয়ার"}</span>
+              {isClearing ? (
+                <RefreshCw className="w-4 h-4 animate-spin" />
+              ) : (
+                <Trash2 className="w-4 h-4" />
+              )}
+            </button>
+
+            <button
+              type="button"
+              onClick={handleLogout}
+              title="লগ আউট"
+              aria-label="লগ আউট"
+              className="w-9 h-9 inline-flex items-center justify-center bg-white hover:bg-slate-100 border border-slate-200 rounded-lg text-slate-700 hover:text-[#0E2954] transition cursor-pointer shrink-0"
+            >
+              <LogOut className="w-4 h-4" />
             </button>
           </div>
         </div>

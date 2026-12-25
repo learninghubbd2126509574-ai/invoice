@@ -245,7 +245,17 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
         }
       }
       if (cashbackMatch) parsed.cashback = cashbackMatch[1].trim();
-      if (amountMatch) parsed.amountPaid = amountMatch[1].trim();
+      if (amountMatch) {
+        const parsedAmount = amountMatch[1].trim();
+        parsed.amountPaid = parsedAmount;
+        if (parsedAmount) {
+          try {
+            localStorage.setItem("last_selected_amount_paid", parsedAmount);
+          } catch (err) {
+            console.error(err);
+          }
+        }
+      }
       if (dateMatch) parsed.date = dateMatch[1].trim();
 
       if (methodMatch) {
@@ -531,7 +541,14 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                   <button
                     key={amt}
                     type="button"
-                    onClick={() => onChange({ ...initialData, amountPaid: amt })}
+                    onClick={() => {
+                      onChange({ ...initialData, amountPaid: amt });
+                      try {
+                        localStorage.setItem("last_selected_amount_paid", amt);
+                      } catch (err) {
+                        console.error(err);
+                      }
+                    }}
                     className={`px-2 py-0.5 rounded text-[11px] font-semibold tabular-nums transition cursor-pointer border ${
                       initialData.amountPaid === amt
                         ? "bg-[#0E2954] text-white border-[#0E2954]"
@@ -547,7 +564,17 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
               <input
                 type="text"
                 value={initialData.amountPaid}
-                onChange={(e) => onChange({ ...initialData, amountPaid: e.target.value })}
+                onChange={(e) => {
+                  const val = e.target.value;
+                  onChange({ ...initialData, amountPaid: val });
+                  try {
+                    if (val.trim()) {
+                      localStorage.setItem("last_selected_amount_paid", val.trim());
+                    }
+                  } catch (err) {
+                    console.error(err);
+                  }
+                }}
                 placeholder="599 বা 499"
                 className={`${inputClassName} pr-8 tabular-nums`}
               />

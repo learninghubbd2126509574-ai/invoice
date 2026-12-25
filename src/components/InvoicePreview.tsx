@@ -195,35 +195,115 @@ export const InvoicePreview: React.FC<InvoicePreviewProps> = ({
       <div className="mx-9 border-b border-[#DCE5F0]" />
 
       {/* =========================================================
-          2. DOCUMENT TITLE & INVOICE DATE / SECURE ID
+          2. DOCUMENT TITLE RIBBON & INVOICE DATE / SECURE ID CARD
           ========================================================= */}
-      <div className="px-9 py-2.5 flex items-center justify-between gap-4">
-        <div className="flex flex-col">
-          <h2 className="text-[26px] font-extrabold text-[#0E2954] tracking-[-0.015em] leading-none uppercase">
-            INVOICE / RECEIPT
-          </h2>
-          <p className="text-[12.5px] font-medium text-[#486581] mt-1.5 leading-snug">
-            Purchase Confirmation &amp; Payment Details
-          </p>
+      <div className="px-9 py-3.5 flex items-stretch gap-3">
+        {/* Left: Slanted Royal-Blue-to-Navy Gradient Ribbon Banner */}
+        <div className="relative flex-1 min-w-0 h-[82px] flex items-center pl-4 pr-10">
+          {/* Crisp SVG slanted background strictly inside viewBox (zero corner clipping) */}
+          <svg
+            viewBox="0 0 360 82"
+            preserveAspectRatio="none"
+            className="absolute inset-0 w-full h-full pointer-events-none"
+            aria-hidden="true"
+          >
+            <defs>
+              <linearGradient id="invoiceRibbonGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+                <stop offset="0%" stopColor="#0D62E8" />
+                <stop offset="52%" stopColor="#0842A6" />
+                <stop offset="100%" stopColor="#042A73" />
+              </linearGradient>
+            </defs>
+            <path
+              d="M15,0 H342 C352.5,0 359,8.2 355.5,17.8 L336.5,67.5 C333.3,76 325.8,82 316.8,82 H15 C6.7,82 0,75.3 0,67 V15 C0,6.7 6.7,0 15,0 Z"
+              fill="url(#invoiceRibbonGrad)"
+            />
+          </svg>
+
+          {/* Foreground Content: Document Icon + Title & Subtitle */}
+          <div className="relative z-10 flex items-center gap-3 min-w-0">
+            <svg viewBox="0 0 42 48" className="w-[36px] h-[42px] shrink-0" fill="none" aria-hidden="true">
+              <defs>
+                <linearGradient id="invoiceDocFill" x1="0%" y1="0%" x2="100%" y2="100%">
+                  <stop offset="0%" stopColor="#FFFFFF" />
+                  <stop offset="100%" stopColor="#CBE4FF" />
+                </linearGradient>
+              </defs>
+              <path
+                d="M7,2 H27 L37,12 V41 C37,43.8 34.8,46 32,46 H7 C4.2,46 2,43.8 2,41 V7 C2,4.2 4.2,2 7,2 Z"
+                fill="url(#invoiceDocFill)"
+              />
+              <path d="M27,2 V10 C27,11.1 27.9,12 29,12 H37 Z" fill="#6EA8FE" />
+              <rect x="8.5" y="16" width="8" height="3.2" rx="1.6" fill="#3B82F6" opacity="0.6" />
+              <rect x="8.5" y="23" width="21" height="2.8" rx="1.4" fill="#1D4ED8" opacity="0.82" />
+              <rect x="8.5" y="29" width="21" height="2.8" rx="1.4" fill="#1D4ED8" opacity="0.68" />
+              <rect x="8.5" y="35" width="12.5" height="2.8" rx="1.4" fill="#1D4ED8" opacity="0.82" />
+              <rect x="23" y="35" width="6.5" height="2.8" rx="1.4" fill="#0B5CE5" />
+            </svg>
+
+            <div className="flex flex-col min-w-0">
+              <h2 className="text-[20.5px] font-extrabold text-white tracking-[-0.01em] leading-none uppercase whitespace-nowrap">
+                INVOICE / RECEIPT
+              </h2>
+              <p className="text-[10px] font-medium text-[#DBEAFE] mt-1.5 leading-none whitespace-nowrap">
+                Purchase Confirmation &amp; Payment Details
+              </p>
+            </div>
+          </div>
         </div>
 
-        <div className="flex flex-col items-start shrink-0">
-          <div className="flex flex-col pl-8">
-            <span className="text-[11px] font-semibold text-[#526D82] leading-none">
-              Invoice Date
-            </span>
-            <span className="text-[14px] font-extrabold text-[#0E2954] tabular-nums leading-none mt-1">
-              {date}
-            </span>
+        {/* Right: Structured Ice-Blue Invoice Date & Secure ID Card */}
+        <div className="w-[248px] shrink-0 h-[82px] rounded-2xl bg-[#F0F6FF] border border-[#CFE1FA] overflow-hidden flex flex-col justify-between">
+          {/* Top Half: Calendar Icon + Invoice Date */}
+          <div className="flex-1 px-3 flex items-center gap-2 border-b border-[#D5E4F7]">
+            <div className="w-5 flex items-center justify-center shrink-0">
+              <svg viewBox="0 0 24 24" className="w-[20px] h-[20px] text-[#0A53CC]" fill="none" aria-hidden="true">
+                <rect x="3" y="5" width="18" height="16" rx="3" stroke="currentColor" strokeWidth="2.1" fill="#FFFFFF" />
+                <path d="M3 10H21" stroke="currentColor" strokeWidth="2" />
+                <path d="M8 3V6.5M16 3V6.5" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" />
+                <circle cx="8" cy="14" r="1.25" fill="currentColor" />
+                <circle cx="12" cy="14" r="1.25" fill="currentColor" />
+                <circle cx="16" cy="14" r="1.25" fill="currentColor" />
+                <circle cx="8" cy="17.5" r="1.25" fill="currentColor" />
+                <circle cx="12" cy="17.5" r="1.25" fill="currentColor" />
+              </svg>
+            </div>
+            <div className="flex flex-col min-w-0">
+              <span className="text-[10px] font-semibold text-[#475569] leading-none">
+                Invoice Date
+              </span>
+              <span className="text-[13.5px] font-extrabold text-[#0B2548] tabular-nums leading-none mt-1 whitespace-nowrap">
+                {date}
+              </span>
+            </div>
           </div>
 
-          <div className="mt-2 bg-[#EAF2FD] border border-[#CFE1FA] rounded-lg px-3 py-1.5 flex items-center gap-2">
-            <span className="text-[11px] font-bold text-[#1565D8] leading-none">
-              Secure ID:
-            </span>
-            <span className="text-[12px] font-extrabold text-[#0E2954] font-mono tabular-nums tracking-tight leading-none">
-              EL-{referralCode || "5373259"}-{teamCode || "336251"}
-            </span>
+          {/* Bottom Half: Shield Check + Secure ID Capsule */}
+          <div className="px-3 py-[6px] flex items-center gap-2 bg-[#E8F1FD]/65">
+            <div className="w-5 flex items-center justify-center shrink-0">
+              <svg viewBox="0 0 24 24" className="w-[16px] h-[16px]" aria-hidden="true">
+                <path
+                  d="M12 2L20.5 5.4V11.6C20.5 16.9 16.9 20.8 12 22.2C7.1 20.8 3.5 16.9 3.5 11.6V5.4L12 2Z"
+                  fill="#0D5DD8"
+                />
+                <path
+                  d="M8.8 12.2L11 14.4L15.4 9.8"
+                  fill="none"
+                  stroke="#FFFFFF"
+                  strokeWidth="2.4"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                />
+              </svg>
+            </div>
+            <div className="flex items-center gap-1.5 min-w-0">
+              <span className="text-[10px] font-bold text-[#0D5DD8] leading-none whitespace-nowrap shrink-0">
+                Secure ID:
+              </span>
+              <span className="bg-[#DCE9FB] border border-[#C6DCF7] rounded-full px-2 py-[3px] text-[10px] font-extrabold text-[#0B2548] font-mono tabular-nums tracking-[-0.02em] leading-none whitespace-nowrap">
+                EL-{referralCode || "5373259"}-{teamCode || "336251"}
+              </span>
+            </div>
           </div>
         </div>
       </div>
@@ -305,7 +385,7 @@ export const InvoicePreview: React.FC<InvoicePreviewProps> = ({
                   ID Holder
                 </span>
               </div>
-              <div className="col-span-7 h-full px-3.5 py-2 bg-[#F8FBFF] flex items-center justify-between gap-2 min-w-0">
+              <div className="col-span-7 h-full px-3.5 py-2 bg-[#F8FBFF] flex items-center gap-1.5 min-w-0">
                 <span className="text-[14.5px] font-extrabold text-[#0B2548] truncate">
                   {name}
                 </span>
