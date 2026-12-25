@@ -416,3 +416,24 @@ export const getPaymentMethodTextClass = (method: InvoiceData["paymentMethod"]):
       return "text-[#E2136E]";
   }
 };
+
+export const getPaymentMethodBorderTopClass = (method: InvoiceData["paymentMethod"]): string => {
+  switch (method) {
+    case "Bkash":
+      return "border-t-[#E2136E]";
+    case "Nagad":
+      return "border-t-[#EA580C]";
+    case "Rocket":
+      return "border-t-[#8C3494]";
+    case "Upay":
+      return "border-t-[#0054A6]";
+    case "Bank":
+      return "border-t-[#0E2954]";
+    case "Upi":
+      return "border-t-[#475569]";
+    case "Google pay":
+      return "border-t-[#4285F4]";
+    default:
+      return "border-t-[#E2136E]";
+  }
+};
