@@ -7,6 +7,7 @@ import {
   getPaymentMethodBorderTopClass,
 } from "./BrandLogos";
 import { QRCodeSVG } from "qrcode.react";
+import { Handshake } from "lucide-react";
 
 interface InvoicePreviewProps {
   data: InvoiceData;
@@ -638,10 +639,10 @@ export const InvoicePreview: React.FC<InvoicePreviewProps> = ({
       {/* =========================================================
           5. THREE EXECUTIVE FINANCIAL SUMMARY CARDS
          ========================================================= */}
-      <div className="px-9 pt-3.5 grid grid-cols-3 gap-3.5">
+      <div className="px-9 pt-3.5 grid grid-cols-3 gap-3.5 items-stretch">
         {/* Card 1: Cashback Received */}
-        <div className="overflow-hidden rounded-xl border border-[#CBD8E8] border-t-[3px] border-t-[#1E9E56] bg-white px-3.5 py-3 flex items-center gap-3 shadow-[0_2px_6px_rgba(14,41,84,0.03)]">
-          <div className="w-10 h-10 rounded-xl bg-[#22A559] text-white flex items-center justify-center shrink-0">
+        <div className="overflow-hidden rounded-xl border border-[#CBD8E8] border-t-[3px] border-t-[#1E9E56] bg-white px-3 py-2.5 flex items-center gap-2.5 shadow-[0_2px_6px_rgba(14,41,84,0.03)]">
+          <div className="w-9 h-9 rounded-xl bg-[#22A559] text-white flex items-center justify-center shrink-0">
             <svg
               viewBox="0 0 24 24"
               className="w-5 h-5 fill-none stroke-current"
@@ -656,33 +657,33 @@ export const InvoicePreview: React.FC<InvoicePreviewProps> = ({
           </div>
 
           <div className="flex flex-col flex-1 min-w-0">
-            <span className="text-[9.5px] font-extrabold text-[#476282] tracking-[0.06em] uppercase leading-none">
+            <span className="text-[9px] font-extrabold text-[#476282] tracking-[0.04em] uppercase leading-none whitespace-nowrap">
               CASHBACK RECEIVED
             </span>
             <div className="flex items-center justify-between gap-1.5 mt-1.5">
               <div className="flex items-baseline">
-                <span className="text-[21px] font-black text-[#0B2548] tabular-nums tracking-tight leading-none">
+                <span className="text-[19px] font-black text-[#0B2548] tabular-nums tracking-tight leading-none">
                   {cashback}
                 </span>
-                <span className="text-[15px] font-extrabold text-[#0B2548] ml-0.5 leading-none">
+                <span className="text-[14px] font-extrabold text-[#0B2548] ml-0.5 leading-none">
                   ৳
                 </span>
               </div>
-              <span className="bg-[#EAF7EF] border border-[#A8DEBE] text-[#156E3A] text-[8.5px] font-extrabold px-2 py-0.5 rounded-full tracking-wider uppercase shrink-0">
-                BONUS
+              <span className="inline-flex items-center h-[19px] px-2 rounded-md bg-[#EEF8F2] border border-[#B6E2C7] text-[#156E3A] text-[9px] font-bold tracking-[0.01em] leading-none whitespace-nowrap shrink-0">
+                Bonus
               </span>
             </div>
           </div>
         </div>
 
-        {/* Card 2: Payment Method (Logo replaces wallet icon, name beside it) */}
+        {/* Card 2: Payment Method (Logo replaces wallet icon, name beside it, status straight below) */}
         <div
-          className={`overflow-hidden rounded-xl border border-[#CBD8E8] border-t-[3px] ${paymentBorderTopClass} bg-white px-3.5 py-3 flex items-center gap-3 shadow-[0_2px_6px_rgba(14,41,84,0.03)]`}
+          className={`overflow-hidden rounded-xl border border-[#CBD8E8] border-t-[3px] ${paymentBorderTopClass} bg-white px-3 py-2.5 flex items-center gap-2.5 shadow-[0_2px_6px_rgba(14,41,84,0.03)]`}
         >
           <InvoicePaymentIcon method={paymentMethod} />
 
           <div className="flex flex-col items-start flex-1 min-w-0">
-            <span className="text-[9.5px] font-extrabold text-[#476282] tracking-[0.06em] uppercase leading-none">
+            <span className="text-[9px] font-extrabold text-[#476282] tracking-[0.04em] uppercase leading-none whitespace-nowrap">
               PAYMENT METHOD
             </span>
             <span
@@ -692,15 +693,15 @@ export const InvoicePreview: React.FC<InvoicePreviewProps> = ({
             >
               {paymentDisplayName}
             </span>
-            <span className="mt-1.5 text-[9px] font-bold text-[#334E68] bg-[#EEF3F9] border border-[#D4DFEC] px-2 py-0.5 rounded-full leading-none whitespace-nowrap">
+            <span className="mt-1.5 inline-flex items-center h-[19px] px-2 rounded-md bg-[#F1F5FB] border border-[#CBD8E8] text-[#1E3A5F] text-[9px] font-bold tracking-[0.01em] leading-none whitespace-nowrap">
               Paid via {paymentDisplayName}
             </span>
           </div>
         </div>
 
         {/* Card 3: Amount Paid */}
-        <div className="overflow-hidden rounded-xl border border-[#CBD8E8] border-t-[3px] border-t-[#0E2954] bg-white px-3.5 py-3 flex items-center gap-3 shadow-[0_2px_6px_rgba(14,41,84,0.03)]">
-          <div className="w-10 h-10 rounded-xl bg-[#0F2E5C] text-white flex items-center justify-center shrink-0">
+        <div className="overflow-hidden rounded-xl border border-[#CBD8E8] border-t-[3px] border-t-[#0E2954] bg-white px-3 py-2.5 flex items-center gap-2.5 shadow-[0_2px_6px_rgba(14,41,84,0.03)]">
+          <div className="w-9 h-9 rounded-xl bg-[#0F2E5C] text-white flex items-center justify-center shrink-0">
             <svg
               viewBox="0 0 24 24"
               className="w-5 h-5 fill-none stroke-current"
@@ -716,22 +717,22 @@ export const InvoicePreview: React.FC<InvoicePreviewProps> = ({
           </div>
 
           <div className="flex flex-col flex-1 min-w-0">
-            <span className="text-[9.5px] font-extrabold text-[#476282] tracking-[0.06em] uppercase leading-none">
+            <span className="text-[9px] font-extrabold text-[#476282] tracking-[0.04em] uppercase leading-none whitespace-nowrap">
               AMOUNT PAID
             </span>
             <div className="flex items-center justify-between gap-1.5 mt-1.5">
               <div className="flex items-baseline">
-                <span className="text-[21px] font-black text-[#0B2548] tabular-nums tracking-tight leading-none">
+                <span className="text-[19px] font-black text-[#0B2548] tabular-nums tracking-tight leading-none">
                   {amountPaid}
                 </span>
-                <span className="text-[15px] font-extrabold text-[#0B2548] ml-0.5 leading-none">
+                <span className="text-[14px] font-extrabold text-[#0B2548] ml-0.5 leading-none">
                   ৳
                 </span>
               </div>
-              <span className="bg-[#EAF7EF] border border-[#A8DEBE] text-[#156E3A] text-[9px] font-extrabold px-2 py-0.5 rounded-full inline-flex items-center gap-1 shrink-0">
+              <span className="inline-flex items-center gap-1 h-[19px] px-2 rounded-md bg-[#EEF8F2] border border-[#B6E2C7] text-[#156E3A] text-[9px] font-bold tracking-[0.01em] leading-none whitespace-nowrap shrink-0">
                 <svg
                   viewBox="0 0 16 16"
-                  className="w-2.5 h-2.5 fill-none stroke-current"
+                  className="w-2.5 h-2.5 fill-none stroke-current shrink-0"
                   strokeWidth="2.8"
                   aria-hidden="true"
                 >
@@ -750,20 +751,8 @@ export const InvoicePreview: React.FC<InvoicePreviewProps> = ({
       <div className="px-9 pt-3.5">
         <div className="rounded-xl border border-[#CFDCEE] bg-gradient-to-r from-[#F1F6FC] via-[#F5F9FE] to-[#EAF2FA] px-5 py-3 flex items-center justify-between relative overflow-hidden">
           <div className="flex items-center min-w-0">
-            <div className="w-11 h-11 rounded-full bg-white border border-[#C6D6EA] flex items-center justify-center text-[#133A6E] shrink-0">
-              <svg
-                viewBox="0 0 32 32"
-                className="w-6 h-6 fill-none stroke-current"
-                strokeWidth="1.9"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                aria-hidden="true"
-              >
-                <path d="M3 13l5-5 5.5 2 3.5-2.5 6 2 6-2.5v9l-4.5 3.5-5.5 4.5a2.5 2.5 0 0 1-3.4-.2L8 17l-5-4z" />
-                <path d="M13.5 10l-3.2 3.2a1.8 1.8 0 0 0 2.5 2.5l3.7-3.2" />
-                <path d="M17.5 19.5l2.5 2" />
-                <path d="M14.5 21.8l2 1.6" />
-              </svg>
+            <div className="w-12 h-12 rounded-full bg-white border border-[#C6D6EA] flex items-center justify-center text-[#0F2E5C] shadow-[0_2px_6px_rgba(14,41,84,0.06)] shrink-0">
+              <Handshake className="w-6.5 h-6.5" strokeWidth={2} aria-hidden="true" />
             </div>
 
             <div className="h-10 w-[1px] bg-[#C8D6E8] mx-4 shrink-0" aria-hidden="true" />
