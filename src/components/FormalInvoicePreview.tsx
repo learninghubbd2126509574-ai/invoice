@@ -3,11 +3,13 @@ import { InvoiceData } from "../types";
 import {
   InvoicePaymentIcon,
   getPaymentMethodDisplayName,
+  getCurrencySymbol,
 } from "./BrandLogos";
 import {
   UnityEarningEmblem,
   ScallopedVerifiedBadge,
   AdminSignatureSvg,
+  InvoiceSecurityWatermark,
 } from "./InvoiceShared";
 import { QRCodeSVG } from "qrcode.react";
 import { sanitizeImageSrc } from "../utils/security";
@@ -85,6 +87,7 @@ export const FormalInvoicePreview: React.FC<FormalInvoicePreviewProps> = ({
       : teamTrainer.trim().replace(/^tr\s+/i, "");
 
   const paymentDisplayName = getPaymentMethodDisplayName(paymentMethod);
+  const currencySymbol = getCurrencySymbol(paymentMethod);
   const shareLink =
     verificationUrl ||
     (typeof window !== "undefined"
@@ -117,25 +120,35 @@ export const FormalInvoicePreview: React.FC<FormalInvoicePreviewProps> = ({
           </div>
 
           <div className="flex flex-col min-w-0">
-            <h1 className="text-[26px] font-extrabold tracking-[-0.02em] text-white leading-none truncate">
+            <h1 className="text-[26px] font-extrabold tracking-[-0.02em] text-white leading-[1.2] pb-[1px] whitespace-nowrap">
               {trimmedCompany}
             </h1>
-            <span className="text-[12.5px] font-medium text-[#D1DFF2] tracking-[0.02em] mt-1.5 leading-none">
+            <span className="text-[12.5px] font-medium text-[#D1DFF2] tracking-[0.02em] mt-0.5 leading-[1.25] whitespace-nowrap">
               Official Account Invoice
             </span>
           </div>
         </div>
 
-        <div className="border border-white/55 bg-white/10 rounded-[5px] px-4 py-2 shrink-0">
-          <span className="text-[11.5px] font-bold tracking-[0.11em] uppercase text-white leading-none whitespace-nowrap">
+        <div className="border-l border-white/35 pl-5 py-0.5 flex flex-col items-end text-right shrink-0">
+          <span className="text-[11.5px] font-medium tracking-[0.09em] uppercase text-[#C2D6EE] leading-tight whitespace-nowrap">
+            ACCOUNT TYPE
+          </span>
+          <span className="text-[14px] font-extrabold tracking-[0.06em] uppercase text-white leading-tight mt-1 whitespace-nowrap">
             STUDENT ACCOUNT
           </span>
         </div>
       </div>
 
+      {/* Watermarked Document Body */}
+      <div className="relative flex-1 flex flex-col overflow-hidden bg-white">
+        <InvoiceSecurityWatermark
+          companyName={trimmedCompany}
+          idPrefix={`wm-${captureId}`}
+        />
+
       {/* 2. Invoice Number & Status Summary Strip */}
-      <div className="px-9 pt-5">
-        <div className="bg-[#F2F6FB] border border-[#CFDCEE] border-l-[4px] border-l-[#0C254E] rounded-[7px] px-5 py-4 flex items-center justify-between gap-6">
+      <div className="relative z-10 px-9 pt-5">
+        <div className="bg-[#F2F6FB]/78 border border-[#CFDCEE] border-l-[4px] border-l-[#0C254E] rounded-[7px] px-5 py-4 flex items-center justify-between gap-6">
           <div className="flex flex-col">
             <span className="text-[11.5px] font-bold uppercase tracking-[0.08em] text-[#3B5577] leading-none">
               Invoice Number
@@ -158,9 +171,9 @@ export const FormalInvoicePreview: React.FC<FormalInvoicePreviewProps> = ({
       </div>
 
       {/* 3. Account Information Card */}
-      <div className="px-9 pt-5">
-        <div className="rounded-[8px] border border-[#CFDCEE] overflow-hidden bg-white shadow-[0_1px_4px_rgba(8,28,59,0.03)]">
-          <div className="bg-[#EDF3FA] border-b border-[#CFDCEE] px-5 py-2.5 flex items-center justify-between">
+      <div className="relative z-10 px-9 pt-5">
+        <div className="rounded-[8px] border border-[#CFDCEE] overflow-hidden bg-transparent shadow-[0_1px_4px_rgba(8,28,59,0.03)]">
+          <div className="bg-[#EDF3FA]/82 border-b border-[#CFDCEE] px-5 py-2.5 flex items-center justify-between">
             <div className="flex items-center gap-2.5">
               <span className="w-[3px] h-3.5 rounded-full bg-[#0C254E]" aria-hidden="true" />
               <h2 className="text-[12.5px] font-extrabold uppercase tracking-[0.08em] text-[#081C3B] leading-none">
@@ -168,19 +181,19 @@ export const FormalInvoicePreview: React.FC<FormalInvoicePreviewProps> = ({
               </h2>
             </div>
             <span className="text-[11px] font-semibold text-[#476285] tracking-[0.03em]">
-              Member Profile
+              Student Profile
             </span>
           </div>
 
           <div className="divide-y divide-[#E2EAF3]">
             {/* Account holder */}
-            <div className="px-5 py-[11px] bg-white flex items-center justify-between gap-6">
+            <div className="px-5 py-[11px] bg-white/52 flex items-center justify-between gap-6">
               <span className="inline-flex items-center gap-2.5 shrink-0">
                 <User className={iconClass} strokeWidth={2} aria-hidden="true" />
                 <span className={labelClass}>Account holder</span>
               </span>
               <span className="inline-flex items-center gap-1.5 min-w-0">
-                <span className="text-[14.5px] font-extrabold text-[#081C3B] truncate">
+                <span className="text-[14.5px] font-extrabold text-[#081C3B] leading-[1.35] truncate">
                   {name}
                 </span>
                 <ScallopedVerifiedBadge className="w-3.5 h-3.5 shrink-0" />
@@ -188,7 +201,7 @@ export const FormalInvoicePreview: React.FC<FormalInvoicePreviewProps> = ({
             </div>
 
             {/* WhatsApp number */}
-            <div className="px-5 py-[11px] bg-[#F8FAFD] flex items-center justify-between gap-6">
+            <div className="px-5 py-[11px] bg-[#F4F8FD]/52 flex items-center justify-between gap-6">
               <span className="inline-flex items-center gap-2.5 shrink-0">
                 <Phone className={iconClass} strokeWidth={2} aria-hidden="true" />
                 <span className={labelClass}>WhatsApp number</span>
@@ -199,7 +212,7 @@ export const FormalInvoicePreview: React.FC<FormalInvoicePreviewProps> = ({
             </div>
 
             {/* Student ID */}
-            <div className="px-5 py-[11px] bg-white flex items-center justify-between gap-6">
+            <div className="px-5 py-[11px] bg-white/52 flex items-center justify-between gap-6">
               <span className="inline-flex items-center gap-2.5 shrink-0">
                 <IdCard className={iconClass} strokeWidth={2} aria-hidden="true" />
                 <span className={labelClass}>Student ID</span>
@@ -210,18 +223,18 @@ export const FormalInvoicePreview: React.FC<FormalInvoicePreviewProps> = ({
             </div>
 
             {/* Gmail address */}
-            <div className="px-5 py-[11px] bg-[#F8FAFD] flex items-center justify-between gap-6">
+            <div className="px-5 py-[11px] bg-[#F4F8FD]/52 flex items-center justify-between gap-6">
               <span className="inline-flex items-center gap-2.5 shrink-0">
                 <Mail className={iconClass} strokeWidth={2} aria-hidden="true" />
                 <span className={labelClass}>Gmail address</span>
               </span>
-              <span className="text-[14px] font-bold text-[#081C3B] text-right truncate max-w-[380px]">
+              <span className="text-[14px] font-bold text-[#081C3B] text-right leading-[1.35] truncate max-w-[380px]">
                 {email}
               </span>
             </div>
 
             {/* Team code */}
-            <div className="px-5 py-[11px] bg-white flex items-center justify-between gap-6">
+            <div className="px-5 py-[11px] bg-white/52 flex items-center justify-between gap-6">
               <span className="inline-flex items-center gap-2.5 shrink-0">
                 <Hash className={iconClass} strokeWidth={2} aria-hidden="true" />
                 <span className={labelClass}>Team code</span>
@@ -232,13 +245,13 @@ export const FormalInvoicePreview: React.FC<FormalInvoicePreviewProps> = ({
             </div>
 
             {/* Team leader */}
-            <div className="px-5 py-[11px] bg-[#F8FAFD] flex items-center justify-between gap-6">
+            <div className="px-5 py-[11px] bg-[#F4F8FD]/52 flex items-center justify-between gap-6">
               <span className="inline-flex items-center gap-2.5 shrink-0">
                 <Users className={iconClass} strokeWidth={2} aria-hidden="true" />
                 <span className={labelClass}>Team leader</span>
               </span>
               {cleanLeaderName ? (
-                <span className="text-[14px] font-bold text-[#081C3B] text-right truncate max-w-[380px]">
+                <span className="text-[14px] font-bold text-[#081C3B] text-right leading-[1.35] truncate max-w-[380px]">
                   <span className="uppercase mr-1.5">TL</span>
                   {cleanLeaderName}
                 </span>
@@ -248,13 +261,13 @@ export const FormalInvoicePreview: React.FC<FormalInvoicePreviewProps> = ({
             </div>
 
             {/* Team trainer */}
-            <div className="px-5 py-[11px] bg-white flex items-center justify-between gap-6">
+            <div className="px-5 py-[11px] bg-white/52 flex items-center justify-between gap-6">
               <span className="inline-flex items-center gap-2.5 shrink-0">
                 <Award className={iconClass} strokeWidth={2} aria-hidden="true" />
                 <span className={labelClass}>Team trainer</span>
               </span>
               {cleanTrainerName ? (
-                <span className="text-[14px] font-bold text-[#081C3B] text-right truncate max-w-[380px]">
+                <span className="text-[14px] font-bold text-[#081C3B] text-right leading-[1.35] truncate max-w-[380px]">
                   <span className="uppercase mr-1.5">TR</span>
                   {cleanTrainerName}
                 </span>
@@ -267,9 +280,9 @@ export const FormalInvoicePreview: React.FC<FormalInvoicePreviewProps> = ({
       </div>
 
       {/* 4. Payment & Transaction Card */}
-      <div className="px-9 pt-4">
-        <div className="rounded-[8px] border border-[#CFDCEE] overflow-hidden bg-white shadow-[0_1px_4px_rgba(8,28,59,0.03)]">
-          <div className="bg-[#EDF3FA] border-b border-[#CFDCEE] px-5 py-2.5 flex items-center justify-between">
+      <div className="relative z-10 px-9 pt-4">
+        <div className="rounded-[8px] border border-[#CFDCEE] overflow-hidden bg-transparent shadow-[0_1px_4px_rgba(8,28,59,0.03)]">
+          <div className="bg-[#EDF3FA]/82 border-b border-[#CFDCEE] px-5 py-2.5 flex items-center justify-between">
             <div className="flex items-center gap-2.5">
               <span className="w-[3px] h-3.5 rounded-full bg-[#0C254E]" aria-hidden="true" />
               <h2 className="text-[12.5px] font-extrabold uppercase tracking-[0.08em] text-[#081C3B] leading-none">
@@ -283,29 +296,31 @@ export const FormalInvoicePreview: React.FC<FormalInvoicePreviewProps> = ({
 
           <div className="divide-y divide-[#E2EAF3]">
             {/* Amount paid */}
-            <div className="px-5 py-[11px] bg-white flex items-center justify-between gap-6">
+            <div className="px-5 py-[11px] bg-white/52 flex items-center justify-between gap-6">
               <span className="inline-flex items-center gap-2.5 shrink-0">
                 <Banknote className={iconClass} strokeWidth={2} aria-hidden="true" />
                 <span className={labelClass}>Amount paid</span>
               </span>
-              <span className="text-[15px] font-extrabold text-[#081C3B] tabular-nums text-right">
-                {amountPaid}৳
+              <span className="inline-flex items-baseline gap-[2px] text-[15px] font-extrabold text-[#081C3B] tabular-nums text-right">
+                <span>{amountPaid}</span>
+                <span className="text-[14px] font-bold">{currencySymbol}</span>
               </span>
             </div>
 
             {/* Cashback received */}
-            <div className="px-5 py-[11px] bg-[#F8FAFD] flex items-center justify-between gap-6">
+            <div className="px-5 py-[11px] bg-[#F4F8FD]/52 flex items-center justify-between gap-6">
               <span className="inline-flex items-center gap-2.5 shrink-0">
                 <RotateCcw className={iconClass} strokeWidth={2} aria-hidden="true" />
                 <span className={labelClass}>Cashback received</span>
               </span>
-              <span className="text-[15px] font-extrabold text-[#146C38] tabular-nums text-right">
-                {cashback}৳
+              <span className="inline-flex items-baseline gap-[2px] text-[15px] font-extrabold text-[#146C38] tabular-nums text-right">
+                <span>{cashback}</span>
+                <span className="text-[14px] font-bold">{currencySymbol}</span>
               </span>
             </div>
 
             {/* Payment method */}
-            <div className="px-5 py-[11px] bg-white flex items-center justify-between gap-6">
+            <div className="px-5 py-[11px] bg-white/52 flex items-center justify-between gap-6">
               <span className="inline-flex items-center gap-2.5 shrink-0">
                 <Wallet className={iconClass} strokeWidth={2} aria-hidden="true" />
                 <span className={labelClass}>Payment method</span>
@@ -319,7 +334,7 @@ export const FormalInvoicePreview: React.FC<FormalInvoicePreviewProps> = ({
             </div>
 
             {/* Transaction ID */}
-            <div className="px-5 py-[11px] bg-[#F8FAFD] flex items-center justify-between gap-6">
+            <div className="px-5 py-[11px] bg-[#F4F8FD]/52 flex items-center justify-between gap-6">
               <span className="inline-flex items-center gap-2.5 shrink-0">
                 <ReceiptText className={iconClass} strokeWidth={2} aria-hidden="true" />
                 <span className={labelClass}>Transaction ID</span>
@@ -330,7 +345,7 @@ export const FormalInvoicePreview: React.FC<FormalInvoicePreviewProps> = ({
             </div>
 
             {/* Invoice date */}
-            <div className="px-5 py-[11px] bg-white flex items-center justify-between gap-6">
+            <div className="px-5 py-[11px] bg-white/52 flex items-center justify-between gap-6">
               <span className="inline-flex items-center gap-2.5 shrink-0">
                 <CalendarDays className={iconClass} strokeWidth={2} aria-hidden="true" />
                 <span className={labelClass}>Invoice date</span>
@@ -344,8 +359,8 @@ export const FormalInvoicePreview: React.FC<FormalInvoicePreviewProps> = ({
       </div>
 
       {/* 5. Verification QR Code & Admin Signature Strip */}
-      <div className="px-9 pt-4 pb-5 mt-auto">
-        <div className="bg-[#F6F9FC] border border-[#CFDCEE] rounded-[8px] px-5 py-4 flex items-center justify-between gap-6">
+      <div className="relative z-10 px-9 pt-4 pb-5 mt-auto">
+        <div className="bg-[#F6F9FC]/78 border border-[#CFDCEE] rounded-[8px] px-5 py-4 flex items-center justify-between gap-6">
           <div className="flex items-center gap-4 min-w-0">
             <div className="p-1.5 bg-white border border-[#C6D5E8] rounded-[6px] shrink-0 shadow-2xs">
               <QRCodeSVG value={shareLink} size={68} fgColor="#081C3B" bgColor="#FFFFFF" level="M" />
@@ -370,17 +385,18 @@ export const FormalInvoicePreview: React.FC<FormalInvoicePreviewProps> = ({
               gradientId="formalAdminSigInk"
               className="w-[152px] h-[42px] -mb-0.5 select-none overflow-visible"
             />
-            <div className="w-[156px] border-t border-[#334B6B]/75 pt-1.5">
-              <span className="text-[12px] font-extrabold text-[#081C3B] tracking-[0.04em] leading-none block text-center">
-                Admin
+            <div className="w-[168px] border-t border-[#334B6B]/75 pt-1.5">
+              <span className="text-[12px] font-extrabold text-[#081C3B] tracking-[0.03em] leading-none block text-center whitespace-nowrap">
+                Authorized Admin
               </span>
             </div>
           </div>
         </div>
       </div>
+      </div>
 
       {/* 6. Crisp Corporate Bottom Footer Bar */}
-      <div className="bg-[#0C254E] px-9 py-3.5 flex items-center justify-between gap-4 text-[12px] text-[#DCE7F7] font-semibold">
+      <div className="bg-[#0C254E] px-9 py-3.5 flex items-center justify-between gap-4 text-[12px] text-[#DCE7F7] font-semibold leading-[1.35]">
         <span className="truncate tracking-[0.01em]">{cleanWebsite}</span>
         <span className="truncate text-right tracking-[0.02em]">
           {trimmedCompany} E-Learning Platform

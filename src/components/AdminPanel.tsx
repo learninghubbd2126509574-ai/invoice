@@ -8,6 +8,7 @@ import {
   optimizeLogoImageToDataUrl,
 } from "../utils/adminStorage";
 import { buildShareUrl, sanitizeImageSrc } from "../utils/security";
+import { getCurrencySymbol } from "./BrandLogos";
 import {
   Upload,
   Check,
@@ -567,7 +568,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                         : "bg-slate-50 text-slate-700 hover:bg-slate-100 border-slate-200"
                     }`}
                   >
-                    {amt}৳
+                    {amt} {getCurrencySymbol(initialData.paymentMethod)}
                   </button>
                 ))}
               </div>
@@ -591,7 +592,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                 className={`${inputClassName} pr-8 tabular-nums`}
               />
               <span className="absolute right-3 top-1/2 -translate-y-1/2 text-xs font-semibold text-slate-400 pointer-events-none">
-                ৳
+                {getCurrencySymbol(initialData.paymentMethod)}
               </span>
             </div>
           </div>

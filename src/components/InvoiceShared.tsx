@@ -141,3 +141,29 @@ export const AdminSignatureSvg: React.FC<{
     </g>
   </svg>
 );
+
+/**
+ * Subtle centered watermark using the official Unity Earning circular emblem.
+ * Cropped to a clean circle (hiding corner background) and rendered softly behind invoice rows.
+ */
+export const InvoiceSecurityWatermark: React.FC<{
+  companyName?: string;
+  idPrefix?: string;
+}> = ({ companyName = "Unity Earning" }) => {
+  return (
+    <div
+      className="absolute inset-0 pointer-events-none select-none overflow-hidden z-0 flex items-center justify-center"
+      aria-hidden="true"
+    >
+      <div className="w-[410px] h-[410px] rounded-full overflow-hidden flex items-center justify-center opacity-[0.045]">
+        <img
+          src="/assets/aistudio/WhatsApp_Image_2026-12-28_at_12.03.32_AM_13b4ca8d.jpeg"
+          alt={`${companyName} watermark`}
+          className="w-full h-full object-cover scale-[1.015] block"
+          draggable={false}
+        />
+      </div>
+    </div>
+  );
+};
+

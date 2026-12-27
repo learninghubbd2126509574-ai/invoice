@@ -155,6 +155,9 @@ export const getPaymentMethodDisplayName = (method: InvoiceData["paymentMethod"]
   }
 };
 
+export const getCurrencySymbol = (method: InvoiceData["paymentMethod"]): string =>
+  method === "Upi" || method === "Google pay" ? "₹" : "৳";
+
 /**
  * Clean Payment Brand Marks Using Official Payment Method Images for the Formal Invoice Card
  */

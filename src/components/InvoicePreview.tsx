@@ -5,6 +5,7 @@ import {
   getPaymentMethodDisplayName,
   getPaymentMethodTextClass,
   getPaymentMethodBorderTopClass,
+  getCurrencySymbol,
 } from "./BrandLogos";
 import { QRCodeSVG } from "qrcode.react";
 import { Handshake } from "lucide-react";
@@ -85,6 +86,7 @@ export const InvoicePreview: React.FC<InvoicePreviewProps> = ({
   const cleanTxId = (transactionId || "DG7K4M9P2X").trim().replace(/^#+/, "");
   const cleanWebsite = (companyWebsite || "www.unityearning.com").replace(/^https?:\/\//, "");
   const paymentDisplayName = getPaymentMethodDisplayName(paymentMethod);
+  const currencySymbol = getCurrencySymbol(paymentMethod);
   const paymentTextColorClass = getPaymentMethodTextClass(paymentMethod);
   const paymentBorderTopClass = getPaymentMethodBorderTopClass(paymentMethod);
 
@@ -610,12 +612,12 @@ export const InvoicePreview: React.FC<InvoicePreviewProps> = ({
               CASHBACK RECEIVED
             </span>
             <div className="flex items-center justify-between gap-1.5 mt-1.5">
-              <div className="flex items-baseline">
+              <div className="flex items-baseline gap-[2px]">
                 <span className="text-[19px] font-black text-[#0B2548] tabular-nums tracking-tight leading-none">
                   {cashback}
                 </span>
-                <span className="text-[14px] font-extrabold text-[#0B2548] ml-0.5 leading-none">
-                  ৳
+                <span className="text-[14px] font-extrabold text-[#0B2548] leading-none">
+                  {currencySymbol}
                 </span>
               </div>
               <span className="inline-flex items-center h-[19px] px-2 rounded-md bg-[#EEF8F2] border border-[#B6E2C7] text-[#156E3A] text-[9px] font-bold tracking-[0.01em] leading-none whitespace-nowrap shrink-0">
@@ -670,12 +672,12 @@ export const InvoicePreview: React.FC<InvoicePreviewProps> = ({
               AMOUNT PAID
             </span>
             <div className="flex items-center justify-between gap-1.5 mt-1.5">
-              <div className="flex items-baseline">
+              <div className="flex items-baseline gap-[2px]">
                 <span className="text-[19px] font-black text-[#0B2548] tabular-nums tracking-tight leading-none">
                   {amountPaid}
                 </span>
-                <span className="text-[14px] font-extrabold text-[#0B2548] ml-0.5 leading-none">
-                  ৳
+                <span className="text-[14px] font-extrabold text-[#0B2548] leading-none">
+                  {currencySymbol}
                 </span>
               </div>
               <span className="inline-flex items-center gap-1 h-[19px] px-2 rounded-md bg-[#EEF8F2] border border-[#B6E2C7] text-[#156E3A] text-[9px] font-bold tracking-[0.01em] leading-none whitespace-nowrap shrink-0">
