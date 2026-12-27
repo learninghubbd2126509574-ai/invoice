@@ -1,6 +1,13 @@
 import { supabase } from "../lib/supabase";
+import { InvoiceTemplate } from "../types";
+import {
+  ADMIN_SETTINGS_RECORD_ID as SHARED_ADMIN_SETTINGS_ID,
+  sanitizeImageSrc,
+  secureApiFetch,
+  isJsonResponse,
+} from "./security";
 
-export const ADMIN_SETTINGS_RECORD_ID = "__admin_settings__";
+export const ADMIN_SETTINGS_RECORD_ID = SHARED_ADMIN_SETTINGS_ID;
 
 // Zero demo names by default — only user-added TL & TR names are ever stored or shown
 export const DEFAULT_TLS: string[] = [];
@@ -31,6 +38,7 @@ export interface PersistentAdminSettings {
   selectedTr: string;
   logoUrl: string;
   hasLogo?: boolean;
+  invoiceTemplate?: InvoiceTemplate;
   demoPurgedV2?: boolean;
   updatedAt: number;
 }
@@ -55,6 +63,7 @@ function sanitizeSettings(
         selectedTr: "",
         logoUrl: "",
         hasLogo: false,
+        invoiceTemplate: "classic",
         demoPurgedV2: true,
         updatedAt: 0,
       },
@@ -70,8 +79,9 @@ function sanitizeSettings(
     : [];
   let selectedTl = typeof raw.selectedTl === "string" ? raw.selectedTl.trim() : "";
   let selectedTr = typeof raw.selectedTr === "string" ? raw.selectedTr.trim() : "";
-  const logoUrl = typeof raw.logoUrl === "string" ? raw.logoUrl : "";
+  const logoUrl = sanitizeImageSrc(raw.logoUrl);
   const hasLogo = typeof raw.hasLogo === "boolean" ? raw.hasLogo : Boolean(logoUrl);
+  const invoiceTemplate: InvoiceTemplate = raw.invoiceTemplate === "formal" ? "formal" : "classic";
   const updatedAt = typeof raw.updatedAt === "number" && Number.isFinite(raw.updatedAt) ? raw.updatedAt : 0;
 
   let didPurgeDemo = false;
@@ -108,6 +118,7 @@ function sanitizeSettings(
       selectedTr,
       logoUrl,
       hasLogo,
+      invoiceTemplate,
       demoPurgedV2: true,
       updatedAt,
     },
@@ -183,6 +194,7 @@ export function getInitialAdminSettingsSync(): PersistentAdminSettings {
     const savedTr = localStorage.getItem("last_selected_team_trainer");
     const logoUrl = localStorage.getItem("company_logo") || "";
     const hasLogoRaw = localStorage.getItem("admin_settings_has_logo");
+    const savedTemplate = localStorage.getItem("last_selected_invoice_template");
     const demoPurgedV2 = localStorage.getItem("admin_settings_demo_purged_v2") === "true";
     const updatedAt = Number(localStorage.getItem("admin_settings_updated_at") || "0");
 
@@ -196,6 +208,7 @@ export function getInitialAdminSettingsSync(): PersistentAdminSettings {
       selectedTr: savedTr ?? "",
       logoUrl,
       hasLogo: hasLogoRaw !== null ? hasLogoRaw === "true" : Boolean(logoUrl),
+      invoiceTemplate: savedTemplate === "formal" ? "formal" : "classic",
       demoPurgedV2,
       updatedAt,
     });
@@ -219,6 +232,7 @@ function writeToLocalStorage(settings: PersistentAdminSettings): void {
     localStorage.setItem("last_selected_team_trainer", settings.selectedTr || "");
     localStorage.setItem("admin_settings_updated_at", String(settings.updatedAt));
     localStorage.setItem("admin_settings_has_logo", settings.hasLogo ? "true" : "false");
+    localStorage.setItem("last_selected_invoice_template", settings.invoiceTemplate === "formal" ? "formal" : "classic");
     localStorage.setItem("admin_settings_demo_purged_v2", "true");
   } catch (err) {
     console.warn("localStorage metadata write warning:", err);
@@ -237,59 +251,79 @@ function writeToLocalStorage(settings: PersistentAdminSettings): void {
 }
 
 async function syncSettingsToRemote(settings: PersistentAdminSettings): Promise<void> {
-  const encodedMeta = JSON.stringify({
-    tlList: settings.tlList,
-    trList: settings.trList,
-    selectedTl: settings.selectedTl,
-    selectedTr: settings.selectedTr,
-    hasLogo: Boolean(settings.logoUrl),
-    demoPurgedV2: true,
-    updatedAt: settings.updatedAt,
-  });
+  // 1. Primary path: authenticated backend API (preserves server-side adminPinHash and writes to Supabase + disk)
+  try {
+    const res = await secureApiFetch("/api/admin-settings", {
+      method: "POST",
+      body: JSON.stringify(settings),
+    });
+    if (res.ok && isJsonResponse(res)) {
+      return;
+    }
+    // Never bypass backend auth failures by writing directly from browser
+    if (res.status === 401 || res.status === 403) {
+      return;
+    }
+  } catch {
+    // Fallback below for offline / static hosting without Express server
+  }
 
-  // 1. Direct Supabase upsert to permanent __admin_settings__ row
-  const supabasePromise = (async () => {
-    try {
-      const { error } = await supabase.from("invoices").upsert({
-        id: ADMIN_SETTINGS_RECORD_ID,
-        name: "__ADMIN_SETTINGS__",
-        email: encodedMeta,
-        phone: "00000000000",
-        referralCode: "ADMIN",
-        teamCode: "ADMIN",
-        teamLeader: settings.selectedTl || "",
-        teamTrainer: settings.selectedTr || "",
-        cashback: "0",
-        amountPaid: "0",
-        paymentMethod: "Bkash",
-        companyName: "Unity Earning",
-        companyWebsite: "www.unityearning.com",
-        transactionId: "ADMIN-CONFIG",
-        date: new Date().toISOString(),
-        logoUrl: settings.logoUrl || "",
-      });
-      if (error) {
-        console.warn("Supabase admin settings upsert error:", error.message);
+  // 2. Static-hosting fallback: preserve any existing adminPinHash field in Supabase metadata
+  try {
+    let existingPinHash: string | undefined;
+    const { data: existingRow } = await supabase
+      .from("invoices")
+      .select("email")
+      .eq("id", ADMIN_SETTINGS_RECORD_ID)
+      .maybeSingle();
+
+    if (typeof existingRow?.email === "string" && existingRow.email.trim().startsWith("{")) {
+      try {
+        const parsed = JSON.parse(existingRow.email);
+        if (typeof parsed?.adminPinHash === "string" && parsed.adminPinHash.includes(":")) {
+          existingPinHash = parsed.adminPinHash;
+        }
+      } catch {
+        // Ignore corrupt metadata
       }
-    } catch (err) {
-      console.warn("Supabase admin settings network warning:", err);
     }
-  })();
 
-  // 2. Backend API sync (also persists to Supabase + disk on server)
-  const backendPromise = (async () => {
-    try {
-      await fetch("/api/admin-settings", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(settings),
-      });
-    } catch {
-      // Normal on static deployment
+    const encodedMeta = JSON.stringify({
+      tlList: settings.tlList,
+      trList: settings.trList,
+      selectedTl: settings.selectedTl,
+      selectedTr: settings.selectedTr,
+      hasLogo: Boolean(settings.logoUrl),
+      invoiceTemplate: settings.invoiceTemplate === "formal" ? "formal" : "classic",
+      demoPurgedV2: true,
+      updatedAt: settings.updatedAt,
+      ...(existingPinHash ? { adminPinHash: existingPinHash } : {}),
+    });
+
+    const { error } = await supabase.from("invoices").upsert({
+      id: ADMIN_SETTINGS_RECORD_ID,
+      name: "__ADMIN_SETTINGS__",
+      email: encodedMeta,
+      phone: "00000000000",
+      referralCode: "ADMIN",
+      teamCode: "ADMIN",
+      teamLeader: settings.selectedTl || "",
+      teamTrainer: settings.selectedTr || "",
+      cashback: "0",
+      amountPaid: "0",
+      paymentMethod: "Bkash",
+      companyName: "Unity Earning",
+      companyWebsite: "www.unityearning.com",
+      transactionId: "ADMIN-CONFIG",
+      date: new Date().toISOString(),
+      logoUrl: sanitizeImageSrc(settings.logoUrl),
+    });
+    if (error) {
+      console.warn("Supabase admin settings upsert error:", error.message);
     }
-  })();
-
-  await Promise.all([supabasePromise, backendPromise]);
+  } catch (err) {
+    console.warn("Supabase admin settings network warning:", err);
+  }
 }
 
 /**
@@ -329,6 +363,14 @@ export async function savePermanentAdminSettings(
   }
 
   const nextLogoUrl = partial.logoUrl !== undefined ? partial.logoUrl : base.logoUrl;
+  const nextTemplate: InvoiceTemplate =
+    partial.invoiceTemplate !== undefined
+      ? partial.invoiceTemplate === "formal"
+        ? "formal"
+        : "classic"
+      : base.invoiceTemplate === "formal"
+      ? "formal"
+      : "classic";
 
   const merged: PersistentAdminSettings = {
     tlList: nextTlList,
@@ -337,6 +379,7 @@ export async function savePermanentAdminSettings(
     selectedTr: nextSelectedTr,
     logoUrl: nextLogoUrl,
     hasLogo: Boolean(nextLogoUrl),
+    invoiceTemplate: nextTemplate,
     demoPurgedV2: true,
     updatedAt: Date.now(),
   };
@@ -372,10 +415,10 @@ export async function hydratePermanentAdminSettings(): Promise<PersistentAdminSe
         candidates.push(idbClean);
       }
 
-      // 2. Read Backend API
+      // 2. Read Backend API (authenticated cookie session)
       try {
-        const res = await fetch("/api/admin-settings");
-        if (res.ok) {
+        const res = await fetch("/api/admin-settings", { credentials: "include" });
+        if (res.ok && isJsonResponse(res)) {
           const rawServer = (await res.json()) as Partial<PersistentAdminSettings> | null;
           if (rawServer) {
             const { settings: serverClean, didPurgeDemo } = sanitizeSettings(rawServer);
@@ -427,6 +470,7 @@ export async function hydratePermanentAdminSettings(): Promise<PersistentAdminSe
               typeof parsedEmail.hasLogo === "boolean"
                 ? parsedEmail.hasLogo
                 : Boolean(data.logoUrl),
+            invoiceTemplate: parsedEmail.invoiceTemplate === "formal" ? "formal" : "classic",
             demoPurgedV2: Boolean(parsedEmail.demoPurgedV2),
             updatedAt: typeof parsedEmail.updatedAt === "number" ? parsedEmail.updatedAt : 1,
           };
@@ -490,11 +534,22 @@ export async function hydratePermanentAdminSettings(): Promise<PersistentAdminSe
  * so PNG/WebP/JPG files save swiftly and permanently across Supabase, IndexedDB, and localStorage.
  */
 export function optimizeLogoImageToDataUrl(file: File, maxDim = 400): Promise<string> {
+  const allowedTypes = new Set(["image/png", "image/jpeg", "image/jpg", "image/webp"]);
+  if (!allowedTypes.has((file.type || "").toLowerCase())) {
+    return Promise.reject(new Error("শুধু PNG, JPG বা WebP ছবি আপলোড করুন।"));
+  }
+  if (file.size > 5 * 1024 * 1024) {
+    return Promise.reject(new Error("লোগো ছবির সাইজ ৫ MB এর কম হতে হবে।"));
+  }
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
     reader.onerror = (err) => reject(err);
     reader.onload = () => {
-      const rawDataUrl = reader.result as string;
+      const rawDataUrl = sanitizeImageSrc(reader.result);
+      if (!rawDataUrl) {
+        reject(new Error("অবৈধ ছবির ফরম্যাট।"));
+        return;
+      }
       const img = new Image();
       img.onload = () => {
         try {

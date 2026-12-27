@@ -1,5 +1,5 @@
 import React, { useState, useRef, useEffect } from "react";
-import { InvoiceData } from "../types";
+import { InvoiceData, InvoiceTemplate } from "../types";
 import { getTodayFormattedDate } from "../utils/dateUtils";
 import {
   getInitialAdminSettingsSync,
@@ -7,6 +7,7 @@ import {
   savePermanentAdminSettings,
   optimizeLogoImageToDataUrl,
 } from "../utils/adminStorage";
+import { buildShareUrl, sanitizeImageSrc } from "../utils/security";
 import {
   Upload,
   Check,
@@ -30,6 +31,8 @@ interface AdminPanelProps {
   generatedId: string | null;
   onDownload: () => void;
   isDownloading: boolean;
+  invoiceTemplate: InvoiceTemplate;
+  onTemplateChange: (template: InvoiceTemplate) => void;
 }
 
 export const AdminPanel: React.FC<AdminPanelProps> = ({
@@ -40,6 +43,8 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
   generatedId,
   onDownload,
   isDownloading,
+  invoiceTemplate,
+  onTemplateChange,
 }) => {
   const [pasteText, setPasteText] = useState("");
   const [parseSuccess, setParseSuccess] = useState(false);
@@ -78,14 +83,20 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
         persisted.selectedTr && persisted.trList.includes(persisted.selectedTr)
           ? persisted.selectedTr
           : persisted.trList[0] || "";
-      const nextLogo = persisted.logoUrl || "";
 
-      onChange((prev) => ({
-        ...prev,
-        teamLeader: nextTl,
-        teamTrainer: nextTr,
-        logoUrl: nextLogo,
-      }));
+      // App.tsx owns logoUrl and template hydration; only fill TL/TR defaults if unset
+      onChange((prev) => {
+        const fillTl = prev.teamLeader ? prev.teamLeader : nextTl;
+        const fillTr = prev.teamTrainer ? prev.teamTrainer : nextTr;
+        if (fillTl === prev.teamLeader && fillTr === prev.teamTrainer) {
+          return prev;
+        }
+        return {
+          ...prev,
+          teamLeader: fillTl,
+          teamTrainer: fillTr,
+        };
+      });
     });
     return () => {
       active = false;
@@ -334,6 +345,8 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
       await savePermanentAdminSettings({ logoUrl: optimizedLogo });
       flashSaveNotice("লোগো স্থায়ীভাবে সেভ হয়েছে");
     } catch (err) {
+      const msg = err instanceof Error ? err.message : "লোগো আপলোড করা যায়নি।";
+      flashSaveNotice(msg);
       console.error("Failed to upload logo", err);
     } finally {
       if (logoInputRef.current) {
@@ -353,9 +366,10 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
     onChange({ ...initialData, date: today });
   };
 
+  const shareUrl = generatedId ? buildShareUrl(generatedId, invoiceTemplate) : "";
+
   const handleCopyLink = async () => {
     if (!generatedId) return;
-    const shareUrl = `${window.location.origin}/?id=${generatedId}`;
     try {
       if (navigator?.clipboard?.writeText) {
         await navigator.clipboard.writeText(shareUrl);
@@ -377,16 +391,14 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
   };
 
   const generateRandomTxId = () => {
-    const chars = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ";
-    let randomString = "TR-";
-    for (let i = 0; i < 5; i++) {
+    const startLetters = "ABCDEFGHJKLMNPQRSTUVWXYZ";
+    const chars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+    let randomString = startLetters[Math.floor(Math.random() * startLetters.length)];
+    for (let i = 0; i < 9; i++) {
       randomString += chars[Math.floor(Math.random() * chars.length)];
     }
-    randomString += "-" + Math.floor(100 + Math.random() * 900);
     onChange({ ...initialData, transactionId: randomString });
   };
-
-  const shareUrl = generatedId ? `${window.location.origin}/?id=${generatedId}` : "";
 
   const inputClassName =
     "w-full h-10 bg-white border border-slate-200 rounded-lg px-3 text-xs font-semibold text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-[#0E2954] focus:ring-2 focus:ring-[#0E2954]/10 transition";
@@ -848,15 +860,15 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
           type="file"
           ref={logoInputRef}
           onChange={handleLogoUpload}
-          accept="image/*"
+          accept="image/png,image/jpeg,image/webp"
           className="hidden"
         />
 
-        {initialData.logoUrl ? (
+        {sanitizeImageSrc(initialData.logoUrl) ? (
           <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
             <div className="flex items-center gap-3">
               <img
-                src={initialData.logoUrl}
+                src={sanitizeImageSrc(initialData.logoUrl)}
                 alt="Saved Logo"
                 className="w-10 h-10 rounded-full object-contain border border-slate-200 bg-white p-0.5"
                 referrerPolicy="no-referrer"
@@ -902,6 +914,35 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
 
       {/* Primary Action Footer */}
       <div className="p-5 bg-slate-50/70 rounded-b-2xl flex flex-col gap-3">
+        {/* Persistent Invoice Design Switcher */}
+        <div className="flex items-center justify-between gap-3">
+          <span className="text-xs font-semibold text-slate-700 shrink-0">ইনভয়েস ডিজাইন</span>
+          <div className="grid grid-cols-2 bg-slate-200/80 p-1 rounded-xl gap-1 flex-1 max-w-[260px]">
+            <button
+              type="button"
+              onClick={() => onTemplateChange("classic")}
+              className={`px-3 py-1.5 rounded-lg text-xs font-bold transition cursor-pointer whitespace-nowrap ${
+                invoiceTemplate === "classic"
+                  ? "bg-[#0E2954] text-white shadow-2xs"
+                  : "text-slate-700 hover:text-slate-900"
+              }`}
+            >
+              ক্লাসিক ডিজাইন
+            </button>
+            <button
+              type="button"
+              onClick={() => onTemplateChange("formal")}
+              className={`px-3 py-1.5 rounded-lg text-xs font-bold transition cursor-pointer whitespace-nowrap ${
+                invoiceTemplate === "formal"
+                  ? "bg-[#0E2954] text-white shadow-2xs"
+                  : "text-slate-700 hover:text-slate-900"
+              }`}
+            >
+              ফরমাল ডিজাইন
+            </button>
+          </div>
+        </div>
+
         <div className="grid grid-cols-1 sm:grid-cols-12 gap-2.5">
           <button
             type="button"

@@ -1,3 +1,5 @@
+export type InvoiceTemplate = "classic" | "formal";
+
 export interface InvoiceData {
   id: string;
   name: string;
@@ -16,4 +18,5 @@ export interface InvoiceData {
   date: string;
   logoUrl?: string; // base64 custom company logo
   avatarUrl?: string; // base64 custom profile photo
+  template?: InvoiceTemplate; // selected invoice design template
 }

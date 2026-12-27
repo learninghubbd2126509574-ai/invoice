@@ -1,11 +1,12 @@
 import React, { useState, useEffect, useCallback } from "react";
-import { ShieldCheck, Delete } from "lucide-react";
+import { ShieldCheck, Delete, RefreshCw } from "lucide-react";
+import { secureApiFetch, isJsonResponse } from "../utils/security";
 
 interface PinLockScreenProps {
   onUnlock: () => void;
+  initialNeedsSetup?: boolean;
 }
 
-const REQUIRED_PIN = "4012";
 const PIN_LENGTH = 4;
 
 const KEYPAD_ROWS = [
@@ -14,41 +15,142 @@ const KEYPAD_ROWS = [
   ["7", "8", "9"],
 ] as const;
 
-export const PinLockScreen: React.FC<PinLockScreenProps> = ({ onUnlock }) => {
+type SetupStep = "create" | "confirm";
+
+export const PinLockScreen: React.FC<PinLockScreenProps> = ({
+  onUnlock,
+  initialNeedsSetup = false,
+}) => {
+  const [needsSetup, setNeedsSetup] = useState<boolean>(initialNeedsSetup);
+  const [setupStep, setSetupStep] = useState<SetupStep>("create");
+  const [pendingSetupPin, setPendingSetupPin] = useState("");
   const [pin, setPin] = useState("");
-  const [error, setError] = useState(false);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+
+  useEffect(() => {
+    setNeedsSetup(initialNeedsSetup);
+    setSetupStep("create");
+    setPendingSetupPin("");
+    setPin("");
+    setErrorMessage(null);
+  }, [initialNeedsSetup]);
+
+  const showErrorAndReset = useCallback((message: string) => {
+    setErrorMessage(message);
+    setTimeout(() => {
+      setPin("");
+    }, 420);
+  }, []);
+
+  const submitPin = useCallback(
+    async (enteredPin: string) => {
+      if (isSubmitting) return;
+
+      if (needsSetup) {
+        if (setupStep === "create") {
+          setPendingSetupPin(enteredPin);
+          setSetupStep("confirm");
+          setPin("");
+          setErrorMessage(null);
+          return;
+        }
+
+        if (enteredPin !== pendingSetupPin) {
+          setSetupStep("create");
+          setPendingSetupPin("");
+          showErrorAndReset("পিন মেলেনি, আবার নতুন পিন দিন");
+          return;
+        }
+
+        setIsSubmitting(true);
+        try {
+          const res = await secureApiFetch("/api/auth/setup", {
+            method: "POST",
+            body: JSON.stringify({ pin: enteredPin }),
+          });
+          if (!isJsonResponse(res)) {
+            showErrorAndReset("সার্ভার সংযোগ পাওয়া যায়নি");
+            return;
+          }
+          const data = await res.json();
+          if (res.ok && data?.authenticated) {
+            onUnlock();
+            return;
+          }
+          if (res.status === 409) {
+            setNeedsSetup(false);
+            setSetupStep("create");
+            setPendingSetupPin("");
+          }
+          showErrorAndReset(data?.error || "পিন সেট করা যায়নি");
+        } catch {
+          showErrorAndReset("সার্ভারের সাথে সংযোগ ব্যর্থ হয়েছে");
+        } finally {
+          setIsSubmitting(false);
+        }
+        return;
+      }
+
+      setIsSubmitting(true);
+      try {
+        const res = await secureApiFetch("/api/auth/login", {
+          method: "POST",
+          body: JSON.stringify({ pin: enteredPin }),
+        });
+        if (!isJsonResponse(res)) {
+          showErrorAndReset("সার্ভার সংযোগ পাওয়া যায়নি");
+          return;
+        }
+        const data = await res.json();
+        if (res.ok && data?.authenticated) {
+          onUnlock();
+          return;
+        }
+        if (data?.needsSetup) {
+          setNeedsSetup(true);
+          setSetupStep("create");
+          setPendingSetupPin("");
+          showErrorAndReset(data?.error || "আগে নতুন ৪ ডিজিটের পিন সেট করুন");
+          return;
+        }
+        showErrorAndReset(data?.error || "ভুল পিন, আবার চেষ্টা করুন");
+      } catch {
+        showErrorAndReset("সার্ভারের সাথে সংযোগ ব্যর্থ হয়েছে");
+      } finally {
+        setIsSubmitting(false);
+      }
+    },
+    [isSubmitting, needsSetup, setupStep, pendingSetupPin, onUnlock, showErrorAndReset]
+  );
 
   const handleDigit = useCallback(
     (digit: string) => {
-      setError(false);
+      if (isSubmitting) return;
+      setErrorMessage(null);
       setPin((prev) => {
         if (prev.length >= PIN_LENGTH) return prev;
         const next = prev + digit;
         if (next.length === PIN_LENGTH) {
-          if (next === REQUIRED_PIN) {
-            setTimeout(() => onUnlock(), 80);
-          } else {
-            setError(true);
-            setTimeout(() => {
-              setPin("");
-            }, 420);
-          }
+          void submitPin(next);
         }
         return next;
       });
     },
-    [onUnlock]
+    [isSubmitting, submitPin]
   );
 
   const handleBackspace = useCallback(() => {
-    setError(false);
+    if (isSubmitting) return;
+    setErrorMessage(null);
     setPin((prev) => prev.slice(0, -1));
-  }, []);
+  }, [isSubmitting]);
 
   const handleClear = useCallback(() => {
-    setError(false);
+    if (isSubmitting) return;
+    setErrorMessage(null);
     setPin("");
-  }, []);
+  }, [isSubmitting]);
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -67,25 +169,33 @@ export const PinLockScreen: React.FC<PinLockScreenProps> = ({ onUnlock }) => {
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [handleDigit, handleBackspace, handleClear]);
 
+  const subtitle = needsSetup
+    ? setupStep === "create"
+      ? "নতুন ৪ ডিজিটের অ্যাডমিন পিন সেট করুন"
+      : "নিশ্চিত করতে পিনটি আবার দিন"
+    : "লগইন করতে ৪ ডিজিটের পিন দিন";
+
   return (
     <div className="min-h-screen bg-[#F6F8FB] flex items-center justify-center p-4 font-sans select-none">
       <div className="w-full max-w-[330px] bg-white border border-slate-200 rounded-3xl p-6 sm:p-7 shadow-[0_14px_38px_rgba(14,41,84,0.08)] flex flex-col items-center">
         {/* Compact Brand Mark */}
         <div className="w-12 h-12 rounded-2xl bg-[#0E2954] text-white flex items-center justify-center mb-3.5 shadow-sm">
-          <ShieldCheck className="w-6 h-6" />
+          {isSubmitting ? (
+            <RefreshCw className="w-6 h-6 animate-spin" />
+          ) : (
+            <ShieldCheck className="w-6 h-6" />
+          )}
         </div>
 
         <h1 className="text-base font-bold text-slate-900 tracking-tight">
           Unity Invoice Studio
         </h1>
-        <p className="text-xs text-slate-500 mt-1">
-          লগইন করতে ৪ ডিজিটের পিন দিন
-        </p>
+        <p className="text-xs text-slate-500 mt-1 text-center">{subtitle}</p>
 
         {/* 4-Digit PIN Indicators */}
         <div
           className={`flex items-center justify-center gap-4 mt-6 mb-2 ${
-            error ? "animate-pin-shake" : ""
+            errorMessage ? "animate-pin-shake" : ""
           }`}
           aria-label="PIN progress"
         >
@@ -95,7 +205,7 @@ export const PinLockScreen: React.FC<PinLockScreenProps> = ({ onUnlock }) => {
               <span
                 key={index}
                 className={`w-4 h-4 rounded-full transition-all duration-150 border-2 ${
-                  error
+                  errorMessage
                     ? "bg-red-500 border-red-500 scale-105"
                     : filled
                     ? "bg-[#0E2954] border-[#0E2954] scale-110"
@@ -106,10 +216,10 @@ export const PinLockScreen: React.FC<PinLockScreenProps> = ({ onUnlock }) => {
           })}
         </div>
 
-        <div className="h-5 flex items-center justify-center mb-4">
-          {error && (
-            <span className="text-xs font-semibold text-red-600">
-              ভুল পিন, আবার চেষ্টা করুন
+        <div className="min-h-[20px] flex items-center justify-center mb-4 px-2 text-center">
+          {errorMessage && (
+            <span className="text-xs font-semibold text-red-600 leading-tight">
+              {errorMessage}
             </span>
           )}
         </div>
@@ -120,8 +230,9 @@ export const PinLockScreen: React.FC<PinLockScreenProps> = ({ onUnlock }) => {
             <button
               key={digit}
               type="button"
+              disabled={isSubmitting}
               onClick={() => handleDigit(digit)}
-              className="h-14 rounded-2xl bg-slate-50 hover:bg-slate-100 active:bg-[#0E2954] active:text-white border border-slate-200 text-xl font-bold text-slate-900 tabular-nums transition-all duration-100 active:scale-95 flex items-center justify-center cursor-pointer"
+              className="h-14 rounded-2xl bg-slate-50 hover:bg-slate-100 active:bg-[#0E2954] active:text-white border border-slate-200 text-xl font-bold text-slate-900 tabular-nums transition-all duration-100 active:scale-95 flex items-center justify-center cursor-pointer disabled:opacity-60"
             >
               {digit}
             </button>
@@ -130,9 +241,10 @@ export const PinLockScreen: React.FC<PinLockScreenProps> = ({ onUnlock }) => {
           {/* Clear Button */}
           <button
             type="button"
+            disabled={isSubmitting}
             onClick={handleClear}
             aria-label="Clear PIN"
-            className="h-14 rounded-2xl bg-white hover:bg-red-50 active:bg-red-100 border border-slate-200 hover:border-red-200 text-sm font-bold text-slate-600 hover:text-red-600 transition-all duration-100 active:scale-95 flex items-center justify-center cursor-pointer"
+            className="h-14 rounded-2xl bg-white hover:bg-red-50 active:bg-red-100 border border-slate-200 hover:border-red-200 text-sm font-bold text-slate-600 hover:text-red-600 transition-all duration-100 active:scale-95 flex items-center justify-center cursor-pointer disabled:opacity-60"
           >
             C
           </button>
@@ -140,8 +252,9 @@ export const PinLockScreen: React.FC<PinLockScreenProps> = ({ onUnlock }) => {
           {/* Zero Button */}
           <button
             type="button"
+            disabled={isSubmitting}
             onClick={() => handleDigit("0")}
-            className="h-14 rounded-2xl bg-slate-50 hover:bg-slate-100 active:bg-[#0E2954] active:text-white border border-slate-200 text-xl font-bold text-slate-900 tabular-nums transition-all duration-100 active:scale-95 flex items-center justify-center cursor-pointer"
+            className="h-14 rounded-2xl bg-slate-50 hover:bg-slate-100 active:bg-[#0E2954] active:text-white border border-slate-200 text-xl font-bold text-slate-900 tabular-nums transition-all duration-100 active:scale-95 flex items-center justify-center cursor-pointer disabled:opacity-60"
           >
             0
           </button>
@@ -149,9 +262,10 @@ export const PinLockScreen: React.FC<PinLockScreenProps> = ({ onUnlock }) => {
           {/* Backspace Button */}
           <button
             type="button"
+            disabled={isSubmitting}
             onClick={handleBackspace}
             aria-label="Backspace"
-            className="h-14 rounded-2xl bg-white hover:bg-slate-100 active:bg-slate-200 border border-slate-200 text-slate-700 transition-all duration-100 active:scale-95 flex items-center justify-center cursor-pointer"
+            className="h-14 rounded-2xl bg-white hover:bg-slate-100 active:bg-slate-200 border border-slate-200 text-slate-700 transition-all duration-100 active:scale-95 flex items-center justify-center cursor-pointer disabled:opacity-60"
           >
             <Delete className="w-5 h-5" />
           </button>

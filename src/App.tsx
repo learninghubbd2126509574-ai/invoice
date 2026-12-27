@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from "react";
-import { InvoiceData } from "./types";
+import { InvoiceData, InvoiceTemplate } from "./types";
 import { AdminPanel } from "./components/AdminPanel";
 import { InvoicePreview } from "./components/InvoicePreview";
 import { PaymentMethodLogo } from "./components/BrandLogos";
@@ -9,7 +9,17 @@ import {
   ADMIN_SETTINGS_RECORD_ID,
   getInitialAdminSettingsSync,
   hydratePermanentAdminSettings,
+  savePermanentAdminSettings,
 } from "./utils/adminStorage";
+import {
+  buildCleanInvoiceId,
+  buildShareUrl,
+  isJsonResponse,
+  sanitizeImageSrc,
+  sanitizeInvoiceId,
+  sanitizeInvoiceRecord,
+  secureApiFetch,
+} from "./utils/security";
 import {
   ShieldCheck,
   Download,
@@ -42,7 +52,7 @@ const DEFAULT_INVOICE_DATA: InvoiceData = {
   paymentMethod: "Bkash",
   companyName: "Unity Earning",
   companyWebsite: "www.unityearning.com",
-  transactionId: "TR-608C9-654",
+  transactionId: "DG7K4M9P2X",
   date: getTodayFormattedDate(),
 };
 
@@ -165,12 +175,29 @@ export default function App() {
       logoUrl: initialSettings.logoUrl || "",
     };
   });
-  const [isUnlocked, setIsUnlocked] = useState<boolean>(() => {
-    try {
-      return localStorage.getItem("admin_pin_unlocked") === "true";
-    } catch {
-      return false;
+  const [isUnlocked, setIsUnlocked] = useState<boolean>(false);
+  const [isAuthChecking, setIsAuthChecking] = useState<boolean>(() => {
+    if (typeof window !== "undefined") {
+      return !new URLSearchParams(window.location.search).get("id");
     }
+    return true;
+  });
+  const [needsPinSetup, setNeedsPinSetup] = useState<boolean>(false);
+  const [invoiceTemplate, setInvoiceTemplate] = useState<InvoiceTemplate>(() => {
+    try {
+      const saved = localStorage.getItem("last_selected_invoice_template");
+      if (saved === "formal" || saved === "classic") return saved;
+    } catch {
+      // ignore
+    }
+    return getInitialAdminSettingsSync().invoiceTemplate === "formal" ? "formal" : "classic";
+  });
+  const [sharedTemplateParam] = useState<InvoiceTemplate | null>(() => {
+    if (typeof window !== "undefined") {
+      const tpl = new URLSearchParams(window.location.search).get("tpl");
+      if (tpl === "formal" || tpl === "classic") return tpl;
+    }
+    return null;
   });
   const [isSaving, setIsSaving] = useState(false);
   const [generatedId, setGeneratedId] = useState<string | null>(null);
@@ -184,31 +211,75 @@ export default function App() {
   const [copiedLinkOnly, setCopiedLinkOnly] = useState(false);
   const [mobileTab, setMobileTab] = useState<"editor" | "preview">("editor");
 
-  const handleUnlock = () => {
+  const handleTemplateChange = (nextTemplate: InvoiceTemplate) => {
+    setInvoiceTemplate(nextTemplate);
     try {
-      localStorage.setItem("admin_pin_unlocked", "true");
+      localStorage.setItem("last_selected_invoice_template", nextTemplate);
     } catch (e) {
       console.error(e);
     }
+    setInvoiceData((prev) => ({ ...prev, template: nextTemplate }));
+    void savePermanentAdminSettings({ invoiceTemplate: nextTemplate });
+  };
+
+  const handleUnlock = () => {
+    try {
+      localStorage.removeItem("admin_pin_unlocked");
+    } catch {
+      // ignore
+    }
+    setNeedsPinSetup(false);
     setIsUnlocked(true);
   };
 
-  const handleLogout = () => {
+  const handleLogout = async () => {
     try {
       localStorage.removeItem("admin_pin_unlocked");
-    } catch (e) {
-      console.error(e);
+    } catch {
+      // ignore
+    }
+    try {
+      await secureApiFetch("/api/auth/logout", { method: "POST" });
+    } catch {
+      // ignore network errors on static hosting
     }
     setGeneratedId(null);
     setShowClearConfirm(false);
     setIsUnlocked(false);
   };
 
+  // Verify server-side session cookie for Admin Studio (shared ?id= links skip completely)
+  useEffect(() => {
+    if (verificationId) {
+      setIsAuthChecking(false);
+      return;
+    }
+    let active = true;
+    (async () => {
+      try {
+        const res = await fetch("/api/auth/status", { credentials: "include" });
+        if (res.ok && isJsonResponse(res)) {
+          const data = await res.json();
+          if (!active) return;
+          setNeedsPinSetup(Boolean(data?.needsSetup));
+          setIsUnlocked(Boolean(data?.authenticated));
+        }
+      } catch {
+        // Stay locked if auth endpoint is unreachable
+      } finally {
+        if (active) setIsAuthChecking(false);
+      }
+    })();
+    return () => {
+      active = false;
+    };
+  }, [verificationId]);
+
   // Verification lookup states
   const [verifiedData, setVerifiedData] = useState<InvoiceData | null>(null);
   const [isLookupLoading, setIsLookupLoading] = useState(false);
   const [lookupError, setLookupError] = useState<string | null>(null);
-  const [showFullGraphicReceipt, setShowFullGraphicReceipt] = useState(false);
+  const [showFullGraphicReceipt, setShowFullGraphicReceipt] = useState(true);
   const [isClearing, setIsClearing] = useState(false);
   const [phoneScale, setPhoneScale] = useState<number>(() =>
     typeof window !== "undefined" && window.innerWidth < 640 ? 0.46 : 0.62
@@ -235,22 +306,33 @@ export default function App() {
     setShowClearConfirm(false);
     setIsClearing(true);
     try {
+      let backendHandled = false;
       try {
-        await supabase
-          .from("invoices")
-          .delete()
-          .neq("id", "0")
-          .neq("id", ADMIN_SETTINGS_RECORD_ID);
-      } catch (sbClearErr) {
-        console.warn("Direct Supabase clear warning:", sbClearErr);
-      }
-
-      try {
-        await fetch("/api/clear-database", {
+        const apiRes = await secureApiFetch("/api/clear-database", {
           method: "POST",
         });
+        if (apiRes.status === 401 || apiRes.status === 403) {
+          setIsUnlocked(false);
+          showToast("সেশন শেষ হয়ে গেছে, আবার পিন দিয়ে লগইন করুন", "error");
+          return;
+        }
+        if (apiRes.ok && isJsonResponse(apiRes)) {
+          backendHandled = true;
+        }
       } catch (apiErr) {
         console.warn("Backend API clear warning (normal on static Vercel):", apiErr);
+      }
+
+      if (!backendHandled) {
+        try {
+          await supabase
+            .from("invoices")
+            .delete()
+            .neq("id", "0")
+            .neq("id", ADMIN_SETTINGS_RECORD_ID);
+        } catch (sbClearErr) {
+          console.warn("Direct Supabase clear warning:", sbClearErr);
+        }
       }
 
       showToast("ডাটাবেজ ক্লিয়ার হয়েছে (লোগো ও TL/TR সেভ আছে)", "success");
@@ -268,38 +350,42 @@ export default function App() {
           teamTrainer: prev.teamTrainer || "",
           teamLeader: prev.teamLeader || "",
           logoUrl: prev.logoUrl || "",
+          template: invoiceTemplate,
           companyName: prev.companyName || DEFAULT_INVOICE_DATA.companyName,
           companyWebsite: prev.companyWebsite || DEFAULT_INVOICE_DATA.companyWebsite,
           date: getTodayFormattedDate(),
         };
       });
       setGeneratedId(null);
-    } catch (err: any) {
+    } catch (err) {
       console.error(err);
-      showToast(err.message || "ত্রুটি হয়েছে!", "error");
+      showToast("ডাটাবেজ ক্লিয়ার করতে ত্রুটি হয়েছে!", "error");
     } finally {
       setIsClearing(false);
     }
   };
 
   useEffect(() => {
-    if (typeof window !== "undefined" && new URLSearchParams(window.location.search).get("id")) {
+    if (verificationId || !isUnlocked) {
       return;
     }
     let mounted = true;
     hydratePermanentAdminSettings().then((persisted) => {
       if (!mounted) return;
+      const nextTpl: InvoiceTemplate = persisted.invoiceTemplate === "formal" ? "formal" : "classic";
+      setInvoiceTemplate(nextTpl);
       setInvoiceData((prev) => ({
         ...prev,
-        logoUrl: persisted.logoUrl || "",
+        logoUrl: sanitizeImageSrc(persisted.logoUrl),
         teamLeader: persisted.selectedTl || "",
         teamTrainer: persisted.selectedTr || "",
+        template: nextTpl,
       }));
     });
     return () => {
       mounted = false;
     };
-  }, []);
+  }, [isUnlocked, verificationId]);
 
   useEffect(() => {
     if (typeof window !== "undefined") {
@@ -318,9 +404,13 @@ export default function App() {
     try {
       if (id.startsWith("data_")) {
         try {
-          const decodedStr = decodeURIComponent(atob(id.replace("data_", "")));
-          const decodedData = JSON.parse(decodedStr);
-          setVerifiedData(decodedData);
+          const decodedStr = decodeURIComponent(atob(id.slice(5)));
+          const parsed = JSON.parse(decodedStr);
+          const clean = sanitizeInvoiceRecord(parsed);
+          if (!clean) {
+            throw new Error("Invalid record");
+          }
+          setVerifiedData(clean);
           setIsLookupLoading(false);
           return;
         } catch {
@@ -328,38 +418,51 @@ export default function App() {
         }
       }
 
+      const safeId = sanitizeInvoiceId(id);
+      if (!safeId) {
+        throw new Error("ভুল বা ইনভ্যালিড ভেরিফিকেশন আইডি!");
+      }
+
       try {
         const { data, error } = await supabase
           .from("invoices")
           .select("*")
-          .eq("id", id)
+          .eq("id", safeId)
           .maybeSingle();
 
         if (data && !error) {
-          setVerifiedData(data as InvoiceData);
-          setIsLookupLoading(false);
-          return;
+          const clean = sanitizeInvoiceRecord(data);
+          if (clean) {
+            setVerifiedData(clean);
+            setIsLookupLoading(false);
+            return;
+          }
         }
       } catch (sbError) {
         console.warn("Direct Supabase fetch error, trying backend fallback:", sbError);
       }
 
       try {
-        const response = await fetch(`/api/invoices/${id}`);
-        if (response.ok) {
+        const response = await fetch(`/api/invoices/${encodeURIComponent(safeId)}`);
+        if (response.ok && isJsonResponse(response)) {
           const data = await response.json();
-          setVerifiedData(data);
-          setIsLookupLoading(false);
-          return;
+          const clean = sanitizeInvoiceRecord(data);
+          if (clean) {
+            setVerifiedData(clean);
+            setIsLookupLoading(false);
+            return;
+          }
         }
       } catch (backendError) {
         console.warn("Backend fetch failed (normal on static Vercel):", backendError);
       }
 
       throw new Error("ভেরিফিকেশন আইডি পাওয়া যায়নি অথবা ডাটাবেজে রেকর্ডটি নেই!");
-    } catch (err: any) {
+    } catch (err) {
       console.error("Lookup error:", err);
-      setLookupError(err.message || "ভেরিফিকেশন ডাটা ফেচ করতে সমস্যা হয়েছে!");
+      const message =
+        err instanceof Error ? err.message : "ভেরিফিকেশন ডাটা ফেচ করতে সমস্যা হয়েছে!";
+      setLookupError(message);
     } finally {
       setIsLookupLoading(false);
     }
@@ -368,46 +471,56 @@ export default function App() {
   const handleSaveInvoice = async (): Promise<string> => {
     setIsSaving(true);
     try {
-      const cleanShortCode =
-        invoiceData.referralCode && invoiceData.referralCode.trim().length > 3
-          ? invoiceData.referralCode.trim()
-          : Math.floor(100000 + Math.random() * 900000).toString();
-      const uniqueId = `UE${cleanShortCode}`;
+      const uniqueId = buildCleanInvoiceId(invoiceData.referralCode);
 
-      const updatedData = {
+      const updatedData: InvoiceData & { createdAt: string } = {
         ...invoiceData,
         id: uniqueId,
+        logoUrl: sanitizeImageSrc(invoiceData.logoUrl),
+        template: invoiceTemplate,
         date: invoiceData.date || getTodayFormattedDate(),
         createdAt: new Date().toISOString(),
       };
 
+      let backendHandled = false;
       try {
-        let res = await supabase.from("invoices").upsert(updatedData);
-
-        if (res.error && (res.error.code === "PGRST204" || res.error.message?.includes("Could not find the"))) {
-          const sanitizedPayload = { ...updatedData };
-          const match = res.error.message.match(/Could not find the '([^']+)' column/);
-          if (match && match[1]) {
-            delete (sanitizedPayload as any)[match[1]];
-          } else {
-            delete (sanitizedPayload as any).avatarUrl;
-          }
-          await supabase.from("invoices").upsert(sanitizedPayload);
-        }
-      } catch (sbError) {
-        console.warn("Direct Supabase save error:", sbError);
-      }
-
-      try {
-        await fetch("/api/invoices", {
+        const apiRes = await secureApiFetch("/api/invoices", {
           method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-          },
           body: JSON.stringify(updatedData),
         });
+        if (apiRes.status === 401 || apiRes.status === 403) {
+          setIsUnlocked(false);
+          setIsSaving(false);
+          showToast("সেশন শেষ হয়ে গেছে, আবার পিন দিয়ে লগইন করুন", "error");
+          return "";
+        }
+        if (apiRes.ok && isJsonResponse(apiRes)) {
+          backendHandled = true;
+        }
       } catch (apiError) {
         console.warn("Backend API not reachable (normal on static Vercel):", apiError);
+      }
+
+      if (!backendHandled) {
+        try {
+          const sbRes = await supabase.from("invoices").upsert(updatedData);
+
+          if (
+            sbRes.error &&
+            (sbRes.error.code === "PGRST204" || sbRes.error.message?.includes("Could not find the"))
+          ) {
+            const sanitizedPayload = { ...updatedData };
+            const match = sbRes.error.message.match(/Could not find the '([^']+)' column/);
+            if (match && match[1]) {
+              delete (sanitizedPayload as Record<string, unknown>)[match[1]];
+            } else {
+              delete (sanitizedPayload as Record<string, unknown>).avatarUrl;
+            }
+            await supabase.from("invoices").upsert(sanitizedPayload);
+          }
+        } catch (sbError) {
+          console.warn("Direct Supabase save error:", sbError);
+        }
       }
 
       setGeneratedId(uniqueId);
@@ -417,14 +530,12 @@ export default function App() {
       return uniqueId;
     } catch (err) {
       console.warn("Save issue:", err);
-      const cleanShortCode =
-        invoiceData.referralCode && invoiceData.referralCode.trim().length > 3
-          ? invoiceData.referralCode.trim()
-          : Math.floor(100000 + Math.random() * 900000).toString();
-      const uniqueId = `UE${cleanShortCode}`;
-      const updatedData = {
+      const uniqueId = buildCleanInvoiceId(invoiceData.referralCode);
+      const updatedData: InvoiceData = {
         ...invoiceData,
         id: uniqueId,
+        logoUrl: sanitizeImageSrc(invoiceData.logoUrl),
+        template: invoiceTemplate,
         date: invoiceData.date || getTodayFormattedDate(),
       };
 
@@ -472,10 +583,13 @@ export default function App() {
 
       const width = element.offsetWidth || INVOICE_BASE_WIDTH;
       const height = element.offsetHeight || element.scrollHeight || 920;
+      const exportScale = 3;
 
       const baseOptions = {
         quality: 1.0,
-        pixelRatio: 2.5,
+        pixelRatio: exportScale,
+        canvasWidth: Math.round(width * exportScale),
+        canvasHeight: Math.round(height * exportScale),
         cacheBust: false,
         backgroundColor: "#ffffff",
         width,
@@ -546,6 +660,17 @@ export default function App() {
     }
   };
 
+  const toastNode = toast ? (
+    <div className="fixed bottom-5 right-5 z-[1002] animate-slide-in flex items-center gap-3 bg-white border border-slate-200 px-4 py-3 rounded-xl shadow-lg max-w-sm text-slate-900">
+      {toast.type === "success" ? (
+        <CheckCircle className="w-4 h-4 text-emerald-600 shrink-0" />
+      ) : (
+        <AlertCircle className="w-4 h-4 text-red-600 shrink-0" />
+      )}
+      <span className="text-xs font-semibold leading-snug">{toast.message}</span>
+    </div>
+  ) : null;
+
   // --- RENDER 1: OFFICIAL VERIFICATION PORTAL VIEW (?id=...) ---
   if (verificationId) {
     const cleanLeaderName =
@@ -558,16 +683,22 @@ export default function App() {
         ? null
         : verifiedData.teamTrainer.trim().replace(/^tr\s+/i, "");
 
+    const activeSharedTemplate: InvoiceTemplate =
+      sharedTemplateParam ||
+      (verifiedData?.template === "formal" ? "formal" : "classic");
+
+    const safeVerifiedLogoUrl = sanitizeImageSrc(verifiedData?.logoUrl);
+
     return (
       <div className="min-h-screen bg-[#F6F8FB] text-slate-900 font-sans flex flex-col">
         {/* Compact Top Bar */}
         <header className="bg-white border-b border-slate-200 sticky top-0 z-30">
           <div className="max-w-5xl mx-auto px-4 sm:px-6 h-14 flex items-center justify-between gap-4">
             <div className="flex items-center gap-2.5 min-w-0">
-              {verifiedData?.logoUrl ? (
+              {safeVerifiedLogoUrl ? (
                 <img
-                  src={verifiedData.logoUrl}
-                  alt={verifiedData.companyName}
+                  src={safeVerifiedLogoUrl}
+                  alt={verifiedData?.companyName || "Unity Earning"}
                   className="w-8 h-8 rounded-full object-contain border border-slate-200 bg-white shrink-0"
                   referrerPolicy="no-referrer"
                 />
@@ -618,19 +749,53 @@ export default function App() {
             </div>
           )}
 
-          {/* Verified Account Sheet */}
+          {/* Verified Account Sheet / Selected Invoice Design */}
           {verifiedData && !isLookupLoading && (
-            <div
-              className={`w-full grid gap-6 items-start ${
-                showFullGraphicReceipt ? "lg:grid-cols-12" : "max-w-2xl"
-              }`}
-            >
-              {/* Primary Verification Details Card (Single Surface, Zero Nested Cards) */}
-              <div
-                className={`${
-                  showFullGraphicReceipt ? "lg:col-span-7" : "w-full"
-                } bg-white border border-slate-200 rounded-2xl overflow-hidden divide-y divide-slate-200`}
-              >
+            <div className="w-full flex flex-col items-center gap-5 max-w-3xl">
+              {/* Top Action Bar on Shared Verification Link */}
+              <div className="w-full flex flex-wrap items-center justify-between gap-2.5 bg-white border border-slate-200 rounded-2xl px-4 py-3">
+                <div className="inline-flex items-center gap-2 text-xs font-bold text-emerald-700">
+                  <CheckCircle className="w-4 h-4 shrink-0" />
+                  <span>অ্যাকাউন্ট ভেরিফায়েড ও সক্রিয়</span>
+                </div>
+
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setShowFullGraphicReceipt(!showFullGraphicReceipt)}
+                    className="min-h-[36px] inline-flex items-center gap-1.5 bg-slate-100 hover:bg-slate-200 text-slate-800 px-3 py-1.5 rounded-lg text-xs font-semibold transition cursor-pointer whitespace-nowrap"
+                  >
+                    <Eye className="w-3.5 h-3.5" />
+                    {showFullGraphicReceipt ? "সংক্ষিপ্ত তথ্য দেখুন" : "ইনভয়েস ডিজাইন দেখুন"}
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => handleDownloadHD(verifiedData.name || "unity_earning")}
+                    disabled={downloading}
+                    className="min-h-[36px] inline-flex items-center gap-1.5 bg-emerald-600 hover:bg-emerald-700 text-white px-3 py-1.5 rounded-lg text-xs font-bold transition disabled:opacity-50 cursor-pointer whitespace-nowrap"
+                  >
+                    <Download className="w-3.5 h-3.5" />
+                    {downloading ? "তৈরি হচ্ছে..." : "ডাউনলোড PNG"}
+                  </button>
+                </div>
+              </div>
+
+              {showFullGraphicReceipt ? (
+                <div className="w-full flex flex-col items-center gap-3 animate-fade-in">
+                  <div className="w-full bg-slate-200/60 border border-slate-200 rounded-2xl p-3 sm:p-6 flex flex-col items-center overflow-x-auto">
+                    <ScaleWrapper maxWidth={560}>
+                      <InvoicePreview
+                        data={verifiedData}
+                        template={activeSharedTemplate}
+                        verificationUrl={typeof window !== "undefined" ? window.location.href : ""}
+                        isSharedPage={true}
+                      />
+                    </ScaleWrapper>
+                  </div>
+                </div>
+              ) : (
+                <div className="w-full max-w-2xl bg-white border border-slate-200 rounded-2xl overflow-hidden divide-y divide-slate-200">
                 {/* 1. Verified Banner Strip */}
                 <div className="px-5 py-4 bg-[#F3FBF7] flex items-center justify-between gap-3">
                   <div className="flex items-center gap-3 min-w-0">
@@ -656,9 +821,9 @@ export default function App() {
                 {/* 2. Company Brand & Date Row */}
                 <div className="px-5 py-4 flex items-center justify-between gap-4">
                   <div className="flex items-center gap-3 min-w-0">
-                    {verifiedData.logoUrl ? (
+                    {safeVerifiedLogoUrl ? (
                       <img
-                        src={verifiedData.logoUrl}
+                        src={safeVerifiedLogoUrl}
                         alt={verifiedData.companyName}
                         className="w-11 h-11 rounded-full object-contain border border-slate-200 bg-white p-0.5 shrink-0"
                         referrerPolicy="no-referrer"
@@ -770,13 +935,9 @@ export default function App() {
                       টিম লিডার
                     </span>
                     {cleanLeaderName ? (
-                      <span className="inline-flex items-center gap-2 min-w-0">
-                        <span className="text-[10px] font-bold uppercase px-1.5 py-0.5 rounded bg-[#2563EB] text-white shrink-0">
-                          TL
-                        </span>
-                        <span className="text-xs sm:text-sm font-bold text-slate-900 truncate">
-                          {cleanLeaderName}
-                        </span>
+                      <span className="text-xs sm:text-sm font-bold text-slate-900 text-right truncate">
+                        <span className="uppercase mr-1.5">TL</span>
+                        {cleanLeaderName}
                       </span>
                     ) : (
                       <span className="text-xs font-semibold text-slate-400">N/A</span>
@@ -788,13 +949,9 @@ export default function App() {
                       টিম ট্রেনার
                     </span>
                     {cleanTrainerName ? (
-                      <span className="inline-flex items-center gap-2 min-w-0">
-                        <span className="text-[10px] font-bold uppercase px-1.5 py-0.5 rounded bg-[#16A34A] text-white shrink-0">
-                          TR
-                        </span>
-                        <span className="text-xs sm:text-sm font-bold text-slate-900 truncate">
-                          {cleanTrainerName}
-                        </span>
+                      <span className="text-xs sm:text-sm font-bold text-slate-900 text-right truncate">
+                        <span className="uppercase mr-1.5">TR</span>
+                        {cleanTrainerName}
                       </span>
                     ) : (
                       <span className="text-xs font-semibold text-slate-400">N/A</span>
@@ -805,8 +962,8 @@ export default function App() {
                     <span className="text-xs font-medium text-slate-500 shrink-0">
                       ট্রানজেকশন আইডি
                     </span>
-                    <span className="text-xs sm:text-sm font-mono font-semibold text-slate-800 tabular-nums text-right whitespace-nowrap">
-                      #{verifiedData.transactionId}
+                    <span className="text-xs sm:text-sm font-mono font-semibold uppercase text-slate-800 tabular-nums tracking-[0.03em] text-right whitespace-nowrap">
+                      {(verifiedData.transactionId || "").trim().replace(/^#+/, "")}
                     </span>
                   </div>
 
@@ -828,25 +985,29 @@ export default function App() {
 
                   <button
                     type="button"
-                    onClick={() => setShowFullGraphicReceipt(!showFullGraphicReceipt)}
+                    onClick={() => setShowFullGraphicReceipt(true)}
                     className="w-full min-h-[44px] flex items-center justify-center gap-2 bg-[#0E2954] hover:bg-[#0B2042] text-white px-4 py-2.5 rounded-xl text-xs sm:text-sm font-semibold transition cursor-pointer whitespace-nowrap"
                   >
                     <Eye className="w-4 h-4" />
-                    {showFullGraphicReceipt ? "গ্রাফিক্যাল ইনভয়েস বন্ধ করুন" : "অফিসিয়াল গ্রাফিক্যাল ইনভয়েস দেখুন"}
+                    অফিসিয়াল ইনভয়েস ডিজাইন দেখুন
                   </button>
                 </div>
               </div>
-
-              {/* Optional Graphical Invoice Preview (Shown when toggled) */}
-              {showFullGraphicReceipt && (
-                <div className="lg:col-span-5 w-full flex flex-col items-center gap-3 animate-fade-in">
-                  <div className="w-full bg-white border border-slate-200 rounded-2xl p-3 sm:p-4 flex flex-col items-center overflow-x-auto">
-                    <ScaleWrapper maxWidth={400}>
-                      <InvoicePreview data={verifiedData} isSharedPage={true} />
-                    </ScaleWrapper>
-                  </div>
-                </div>
               )}
+
+              {/* Offscreen unscaled capture node so verification page PNG download works cleanly */}
+              <div
+                className="fixed -left-[9999px] top-0 pointer-events-none select-none z-[-1]"
+                aria-hidden="true"
+              >
+                <InvoicePreview
+                  captureId="invoice-export-capture"
+                  data={verifiedData}
+                  template={activeSharedTemplate}
+                  verificationUrl={typeof window !== "undefined" ? window.location.href : ""}
+                  isSharedPage={true}
+                />
+              </div>
             </div>
           )}
         </main>
@@ -854,19 +1015,29 @@ export default function App() {
         <footer className="py-5 text-center text-xs text-slate-400">
           {verifiedData?.companyName || "Unity Earning"} · Official Account Verification
         </footer>
+        {toastNode}
       </div>
     );
   }
 
   // --- RENDER 2: PIN LOCK SCREEN (ADMIN STUDIO ONLY; SHARED ?id= LINKS BYPASS) ---
+  if (isAuthChecking) {
+    return (
+      <div className="min-h-screen bg-[#F6F8FB] flex items-center justify-center p-4 font-sans">
+        <div className="flex items-center gap-2.5 text-sm font-semibold text-slate-600">
+          <RefreshCw className="w-4 h-4 text-[#0E2954] animate-spin" />
+          <span>যাচাই করা হচ্ছে...</span>
+        </div>
+      </div>
+    );
+  }
+
   if (!isUnlocked) {
-    return <PinLockScreen onUnlock={handleUnlock} />;
+    return <PinLockScreen onUnlock={handleUnlock} initialNeedsSetup={needsPinSetup} />;
   }
 
   // --- RENDER 3: ADMIN CREATOR STUDIO ---
-  const shareUrl = generatedId
-    ? `${typeof window !== "undefined" ? window.location.href.split("?")[0] : ""}?id=${generatedId}`
-    : "";
+  const shareUrl = generatedId ? buildShareUrl(generatedId, invoiceTemplate) : "";
   const companyLabel = (invoiceData.companyName || "Unity Earning").trim();
   const captionText = `🎉 অভিনন্দন! ${companyLabel} Platform-এ আপনার অ্যাকাউন্ট সফলভাবে অ্যাক্টিভ হয়েছে।\n\nবিস্তারিত দেখুন:\n${shareUrl}`;
 
@@ -966,6 +1137,8 @@ export default function App() {
               generatedId={generatedId}
               onDownload={() => handleDownloadHD(invoiceData.name || "unity_earning")}
               isDownloading={downloading}
+              invoiceTemplate={invoiceTemplate}
+              onTemplateChange={handleTemplateChange}
             />
           </div>
 
@@ -987,6 +1160,31 @@ export default function App() {
                 </div>
 
                 <div className="flex items-center gap-2">
+                  <div className="inline-flex bg-slate-100 p-1 rounded-lg gap-1">
+                    <button
+                      type="button"
+                      onClick={() => handleTemplateChange("classic")}
+                      className={`px-2.5 py-1 rounded-md text-xs font-bold transition cursor-pointer whitespace-nowrap ${
+                        invoiceTemplate === "classic"
+                          ? "bg-[#0E2954] text-white shadow-2xs"
+                          : "text-slate-600 hover:text-slate-900"
+                      }`}
+                    >
+                      ক্লাসিক
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleTemplateChange("formal")}
+                      className={`px-2.5 py-1 rounded-md text-xs font-bold transition cursor-pointer whitespace-nowrap ${
+                        invoiceTemplate === "formal"
+                          ? "bg-[#0E2954] text-white shadow-2xs"
+                          : "text-slate-600 hover:text-slate-900"
+                      }`}
+                    >
+                      ফরমাল
+                    </button>
+                  </div>
+
                   <button
                     type="button"
                     onClick={() => handleDownloadHD(invoiceData.name || "unity_earning")}
@@ -1042,7 +1240,10 @@ export default function App() {
             {/* Clean Document Mat */}
             <div className="w-full bg-slate-200/60 border border-slate-200 rounded-2xl p-4 sm:p-6 flex flex-col items-center justify-center overflow-x-auto">
               <ScaleWrapper explicitScale={phoneScale}>
-                <InvoicePreview data={invoiceData} />
+                <InvoicePreview
+                  data={{ ...invoiceData, template: invoiceTemplate }}
+                  template={invoiceTemplate}
+                />
               </ScaleWrapper>
             </div>
           </div>
@@ -1056,7 +1257,8 @@ export default function App() {
       >
         <InvoicePreview
           captureId="invoice-export-capture"
-          data={invoiceData}
+          data={{ ...invoiceData, template: invoiceTemplate }}
+          template={invoiceTemplate}
           verificationUrl={shareUrl || undefined}
         />
       </div>
@@ -1225,16 +1427,7 @@ export default function App() {
       )}
 
       {/* CLEAN TOAST NOTIFICATION */}
-      {toast && (
-        <div className="fixed bottom-5 right-5 z-[1002] animate-slide-in flex items-center gap-3 bg-white border border-slate-200 px-4 py-3 rounded-xl shadow-lg max-w-sm text-slate-900">
-          {toast.type === "success" ? (
-            <CheckCircle className="w-4 h-4 text-emerald-600 shrink-0" />
-          ) : (
-            <AlertCircle className="w-4 h-4 text-red-600 shrink-0" />
-          )}
-          <span className="text-xs font-semibold leading-snug">{toast.message}</span>
-        </div>
-      )}
+      {toastNode}
     </div>
   );
 }

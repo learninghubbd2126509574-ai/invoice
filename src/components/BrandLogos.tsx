@@ -295,11 +295,12 @@ export const InvoicePaymentMark: React.FC<{
  */
 export const InvoicePaymentIcon: React.FC<{
   method: InvoiceData["paymentMethod"];
-}> = ({ method }) => {
+  sizeClass?: string;
+}> = ({ method, sizeClass = "w-10 h-10 rounded-xl" }) => {
   switch (method) {
     case "Bkash":
       return (
-        <div className="w-10 h-10 rounded-xl overflow-hidden shrink-0 shadow-[0_2px_6px_rgba(226,19,110,0.2)] border border-[#E2136E]/20 bg-[#E2136E]">
+        <div className={`${sizeClass} overflow-hidden shrink-0 shadow-[0_2px_6px_rgba(226,19,110,0.2)] border border-[#E2136E]/20 bg-[#E2136E]`}>
           <img
             src={PAYMENT_IMAGE_PATHS.Bkash}
             alt="bKash"
@@ -311,7 +312,7 @@ export const InvoicePaymentIcon: React.FC<{
 
     case "Nagad":
       return (
-        <div className="w-10 h-10 rounded-xl overflow-hidden shrink-0 shadow-[0_2px_6px_rgba(234,88,12,0.2)] border border-[#EA580C]/20 bg-[#EA580C]">
+        <div className={`${sizeClass} overflow-hidden shrink-0 shadow-[0_2px_6px_rgba(234,88,12,0.2)] border border-[#EA580C]/20 bg-[#EA580C]`}>
           <img
             src={PAYMENT_IMAGE_PATHS.Nagad}
             alt="Nagad"
@@ -323,7 +324,7 @@ export const InvoicePaymentIcon: React.FC<{
 
     case "Rocket":
       return (
-        <div className="w-10 h-10 rounded-xl overflow-hidden shrink-0 shadow-[0_2px_6px_rgba(140,52,148,0.2)] border border-[#8C3494]/20 bg-[#8C3494]">
+        <div className={`${sizeClass} overflow-hidden shrink-0 shadow-[0_2px_6px_rgba(140,52,148,0.2)] border border-[#8C3494]/20 bg-[#8C3494]`}>
           <img
             src={PAYMENT_IMAGE_PATHS.Rocket}
             alt="Rocket"
@@ -335,7 +336,7 @@ export const InvoicePaymentIcon: React.FC<{
 
     case "Bank":
       return (
-        <div className="w-10 h-10 rounded-xl overflow-hidden shrink-0 shadow-xs border border-slate-200 bg-white flex items-center justify-center">
+        <div className={`${sizeClass} overflow-hidden shrink-0 shadow-xs border border-slate-200 bg-white flex items-center justify-center`}>
           <img
             src={PAYMENT_IMAGE_PATHS.Bank}
             alt="Bank"
@@ -347,7 +348,7 @@ export const InvoicePaymentIcon: React.FC<{
 
     case "Upi":
       return (
-        <div className="w-10 h-10 rounded-xl overflow-hidden shrink-0 shadow-xs border border-[#E6DFCE] bg-[#FAF6EC] flex items-center justify-center p-0.5">
+        <div className={`${sizeClass} overflow-hidden shrink-0 shadow-xs border border-[#E6DFCE] bg-[#FAF6EC] flex items-center justify-center p-0.5`}>
           <img
             src={PAYMENT_IMAGE_PATHS.Upi}
             alt="UPI"
@@ -359,7 +360,7 @@ export const InvoicePaymentIcon: React.FC<{
 
     case "Google pay":
       return (
-        <div className="w-10 h-10 rounded-xl overflow-hidden shrink-0 shadow-xs border border-slate-200 bg-white flex items-center justify-center">
+        <div className={`${sizeClass} overflow-hidden shrink-0 shadow-xs border border-slate-200 bg-white flex items-center justify-center`}>
           <img
             src={PAYMENT_IMAGE_PATHS.GooglePay}
             alt="Google Pay"
@@ -371,8 +372,8 @@ export const InvoicePaymentIcon: React.FC<{
 
     case "Upay":
       return (
-        <div className="w-10 h-10 rounded-xl overflow-hidden shrink-0 shadow-xs border border-[#F59E0B]/30 bg-[#FFD400] flex items-center justify-center">
-          <svg viewBox="0 0 30 30" className="w-7 h-7" aria-hidden="true">
+        <div className={`${sizeClass} overflow-hidden shrink-0 shadow-xs border border-[#F59E0B]/30 bg-[#FFD400] flex items-center justify-center p-0.5`}>
+          <svg viewBox="0 0 30 30" className="w-full h-full" aria-hidden="true">
             <path
               d="M9.5 9.5 V16 C9.5 19.3 11.8 21.4 15 21.4 C18.2 21.4 20.5 19.3 20.5 16 V9.5 H17.3 V15.8 C17.3 17.4 16.4 18.4 15 18.4 C13.6 18.4 12.7 17.4 12.7 15.8 V9.5 H9.5 Z"
               fill="#0054A6"
@@ -384,7 +385,7 @@ export const InvoicePaymentIcon: React.FC<{
 
     default:
       return (
-        <div className="w-10 h-10 rounded-xl overflow-hidden shrink-0 shadow-[0_2px_6px_rgba(226,19,110,0.2)] border border-[#E2136E]/20 bg-[#E2136E]">
+        <div className={`${sizeClass} overflow-hidden shrink-0 shadow-[0_2px_6px_rgba(226,19,110,0.2)] border border-[#E2136E]/20 bg-[#E2136E]`}>
           <img
             src={PAYMENT_IMAGE_PATHS.Bkash}
             alt="bKash"
