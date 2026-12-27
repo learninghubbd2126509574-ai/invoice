@@ -134,6 +134,10 @@ export function sanitizeInvoiceRecord(raw: unknown): InvoiceData | null {
 
   if (logoUrl) sanitized.logoUrl = logoUrl;
   if (avatarUrl) sanitized.avatarUrl = avatarUrl;
+  const createdAt = clampString(obj.createdAt, 64);
+  if (createdAt) sanitized.createdAt = createdAt;
+  const regularAdmissionFee = clampString(obj.regularAdmissionFee, 40);
+  if (regularAdmissionFee) sanitized.regularAdmissionFee = regularAdmissionFee;
 
   return sanitized;
 }

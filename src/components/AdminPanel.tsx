@@ -63,6 +63,10 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
 
   const [tlList, setTlList] = useState<string[]>(() => getInitialAdminSettingsSync().tlList);
   const [trList, setTrList] = useState<string[]>(() => getInitialAdminSettingsSync().trList);
+  const [admissionFeeInput, setAdmissionFeeInput] = useState<string>(
+    () => getInitialAdminSettingsSync().regularAdmissionFee || ""
+  );
+  const [admissionFeeSaved, setAdmissionFeeSaved] = useState(false);
 
   const flashSaveNotice = (msg: string) => {
     setSaveNotice(msg);
@@ -75,6 +79,9 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
       if (!active) return;
       setTlList(persisted.tlList);
       setTrList(persisted.trList);
+      if (persisted.regularAdmissionFee !== undefined) {
+        setAdmissionFeeInput(persisted.regularAdmissionFee);
+      }
 
       const nextTl =
         persisted.selectedTl && persisted.tlList.includes(persisted.selectedTl)
@@ -89,13 +96,22 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
       onChange((prev) => {
         const fillTl = prev.teamLeader ? prev.teamLeader : nextTl;
         const fillTr = prev.teamTrainer ? prev.teamTrainer : nextTr;
-        if (fillTl === prev.teamLeader && fillTr === prev.teamTrainer) {
+        const fillFee =
+          prev.regularAdmissionFee !== undefined
+            ? prev.regularAdmissionFee
+            : persisted.regularAdmissionFee || "";
+        if (
+          fillTl === prev.teamLeader &&
+          fillTr === prev.teamTrainer &&
+          fillFee === prev.regularAdmissionFee
+        ) {
           return prev;
         }
         return {
           ...prev,
           teamLeader: fillTl,
           teamTrainer: fillTr,
+          regularAdmissionFee: fillFee,
         };
       });
     });
@@ -568,7 +584,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                         : "bg-slate-50 text-slate-700 hover:bg-slate-100 border-slate-200"
                     }`}
                   >
-                    {amt} {getCurrencySymbol(initialData.paymentMethod)}
+                    {getCurrencySymbol(initialData.paymentMethod)}{amt}
                   </button>
                 ))}
               </div>
@@ -597,6 +613,75 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
             </div>
           </div>
         </div>
+
+        {/* Formal Invoice Only: Main Admission Fee for Special Discount Calculation */}
+        {invoiceTemplate === "formal" && (() => {
+          const sym = getCurrencySymbol(initialData.paymentMethod);
+          const feeNum = Number(String(initialData.regularAdmissionFee || "").replace(/[^\d.]/g, ""));
+          const paidNum = Number(String(initialData.amountPaid || "").replace(/[^\d.]/g, ""));
+          const validDiscount =
+            Number.isFinite(feeNum) && Number.isFinite(paidNum) && feeNum > 0 && paidNum >= 0 && feeNum > paidNum;
+          const diff = validDiscount ? feeNum - paidNum : 0;
+          const pct = validDiscount ? Math.round((diff / feeNum) * 100) : 0;
+
+          const handleSaveAdmissionFee = async () => {
+            const cleanFee = admissionFeeInput.trim();
+            onChange((prev) => ({ ...prev, regularAdmissionFee: cleanFee }));
+            await savePermanentAdminSettings({ regularAdmissionFee: cleanFee });
+            setAdmissionFeeSaved(true);
+            setTimeout(() => setAdmissionFeeSaved(false), 2200);
+          };
+
+          return (
+            <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 flex flex-col gap-2">
+              <div className="flex items-center justify-between gap-2">
+                <label className="text-xs font-semibold text-slate-700">
+                  মূল অ্যাডমিশন ফি (ডিসকাউন্ট হিসাবের জন্য)
+                </label>
+                <span className="text-[11px] text-slate-500">শুধু এই ফরমাল ইনভয়েসে</span>
+              </div>
+              <div className="flex items-center gap-2">
+                <div className="relative flex-1">
+                  <input
+                    type="text"
+                    value={admissionFeeInput}
+                    onChange={(e) => setAdmissionFeeInput(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter") {
+                        e.preventDefault();
+                        void handleSaveAdmissionFee();
+                      }
+                    }}
+                    placeholder="যেমন 1500 বা 2000"
+                    className={`${inputClassName} pr-8 tabular-nums bg-white`}
+                  />
+                  <span className="absolute right-3 top-1/2 -translate-y-1/2 text-xs font-semibold text-slate-400 pointer-events-none">
+                    {sym}
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => void handleSaveAdmissionFee()}
+                  className="h-9 px-4 rounded-lg bg-[#0E2954] hover:bg-[#133A70] text-white text-xs font-semibold flex items-center gap-1.5 transition cursor-pointer shrink-0"
+                >
+                  {admissionFeeSaved ? (
+                    <>
+                      <Check className="w-3.5 h-3.5" />
+                      সেভ হয়েছে
+                    </>
+                  ) : (
+                    "সেভ"
+                  )}
+                </button>
+              </div>
+              {validDiscount && (
+                <p className="text-[11.5px] font-medium text-emerald-700 tabular-nums">
+                  ইনভয়েসে দেখাবে: Special Discount — {pct}% OFF
+                </p>
+              )}
+            </div>
+          );
+        })()}
 
         {/* Payment Method + Quick Chips */}
         <div className="flex flex-col gap-2">

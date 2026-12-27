@@ -1,10 +1,12 @@
-import React from "react";
+import React, { useMemo } from "react";
 import { InvoiceData } from "../types";
 import {
   InvoicePaymentIcon,
   getPaymentMethodDisplayName,
   getCurrencySymbol,
+  formatCurrencyAmount,
 } from "./BrandLogos";
+import { getFormattedActivationTime } from "../utils/dateUtils";
 import {
   UnityEarningEmblem,
   ScallopedVerifiedBadge,
@@ -25,8 +27,9 @@ import {
   RotateCcw,
   Wallet,
   ReceiptText,
-  CalendarDays,
   ShieldCheck,
+  Tag,
+  Globe,
 } from "lucide-react";
 
 interface FormalInvoicePreviewProps {
@@ -61,6 +64,7 @@ export const FormalInvoicePreview: React.FC<FormalInvoicePreviewProps> = ({
     transactionId = "DG7K4M9P2X",
     date = "December 26, 2026",
     logoUrl,
+    regularAdmissionFee = "",
   } = data;
 
   const safeLogoUrl = sanitizeImageSrc(logoUrl);
@@ -89,6 +93,29 @@ export const FormalInvoicePreview: React.FC<FormalInvoicePreviewProps> = ({
 
   const paymentDisplayName = getPaymentMethodDisplayName(paymentMethod);
   const currencySymbol = getCurrencySymbol(paymentMethod);
+
+  const activationTime = useMemo(
+    () => getFormattedActivationTime(data.createdAt),
+    [data.createdAt]
+  );
+
+  const parsedAmount = Number(String(amountPaid).replace(/[^\d.]/g, ""));
+  const parsedAdmissionFee = Number(String(regularAdmissionFee).replace(/[^\d.]/g, ""));
+  const hasDiscount =
+    Number.isFinite(parsedAdmissionFee) &&
+    Number.isFinite(parsedAmount) &&
+    parsedAdmissionFee > 0 &&
+    parsedAmount >= 0 &&
+    parsedAdmissionFee > parsedAmount;
+  const discountAmount = hasDiscount ? parsedAdmissionFee - parsedAmount : 0;
+  const discountPercent = hasDiscount
+    ? Math.round((discountAmount / parsedAdmissionFee) * 100)
+    : 0;
+  const formattedAmountPaid = formatCurrencyAmount(amountPaid);
+  const formattedCashback = formatCurrencyAmount(cashback);
+
+  const currencyGlyphClass =
+    "font-['Noto_Sans_Bengali','Plus_Jakarta_Sans',sans-serif] font-medium text-[15.5px] leading-none";
   const shareLink =
     verificationUrl ||
     (typeof window !== "undefined"
@@ -102,10 +129,10 @@ export const FormalInvoicePreview: React.FC<FormalInvoicePreviewProps> = ({
   return (
     <div
       id={captureId}
-      className="w-[680px] bg-white text-[#081C3B] flex flex-col font-sans select-none mx-auto relative overflow-hidden"
+      className="w-[680px] min-h-[1080px] bg-white text-[#081C3B] flex flex-col font-sans select-none mx-auto relative overflow-hidden"
     >
       {/* 1. Executive Corporate Navy Header */}
-      <div className="bg-gradient-to-r from-[#081B3A] via-[#0C254E] to-[#133A70] border-b-[3px] border-[#2563A6] px-9 py-6 flex items-center justify-between gap-6">
+      <div className="bg-gradient-to-r from-[#081B3A] via-[#0C254E] to-[#133A70] border-b-[3px] border-[#2563A6] px-9 py-5.5 flex items-center justify-between gap-6">
         <div className="flex items-center gap-4 min-w-0">
           <div className="w-[54px] h-[54px] rounded-full shrink-0 overflow-hidden flex items-center justify-center">
             {safeLogoUrl ? (
@@ -148,8 +175,8 @@ export const FormalInvoicePreview: React.FC<FormalInvoicePreviewProps> = ({
         />
 
       {/* 2. Invoice Number & Status Summary Strip */}
-      <div className="relative z-10 px-9 pt-6">
-        <div className="bg-[#F2F6FB]/78 border border-[#CFDCEE] border-l-[4px] border-l-[#0C254E] rounded-[7px] px-5 py-[18px] flex items-center justify-between gap-6">
+      <div className="relative z-10 px-9 pt-5">
+        <div className="bg-[#F2F6FB]/78 border border-[#CFDCEE] border-l-[4px] border-l-[#0C254E] rounded-[7px] px-5 py-4 flex items-center justify-between gap-6">
           <div className="flex flex-col">
             <span className="text-[11.5px] font-bold uppercase tracking-[0.08em] text-[#3B5577] leading-none">
               Invoice Number
@@ -172,7 +199,7 @@ export const FormalInvoicePreview: React.FC<FormalInvoicePreviewProps> = ({
       </div>
 
       {/* 3. Account Information Card */}
-      <div className="relative z-10 px-9 pt-6">
+      <div className="relative z-10 px-9 pt-5">
         <div className="rounded-[8px] border border-[#CFDCEE] overflow-hidden bg-transparent shadow-[0_1px_4px_rgba(8,28,59,0.03)]">
           <div className="bg-[#EDF3FA]/82 border-b border-[#CFDCEE] px-5 py-3 flex items-center justify-between">
             <div className="flex items-center gap-2.5">
@@ -181,14 +208,14 @@ export const FormalInvoicePreview: React.FC<FormalInvoicePreviewProps> = ({
                 Account Information
               </h2>
             </div>
-            <span className="text-[11px] font-semibold text-[#476285] tracking-[0.03em]">
+            <span className="text-[12.5px] font-bold text-[#2F4A6D] tracking-[0.02em]">
               Student Profile
             </span>
           </div>
 
           <div className="divide-y divide-[#E2EAF3]">
             {/* Account Holder */}
-            <div className="px-5 py-[13px] bg-white/52 flex items-center justify-between gap-6">
+            <div className="px-5 py-[12px] bg-white/52 flex items-center justify-between gap-6">
               <span className="inline-flex items-center gap-2.5 shrink-0">
                 <User className={iconClass} strokeWidth={2} aria-hidden="true" />
                 <span className={labelClass}>Account Holder</span>
@@ -202,7 +229,7 @@ export const FormalInvoicePreview: React.FC<FormalInvoicePreviewProps> = ({
             </div>
 
             {/* WhatsApp Number */}
-            <div className="px-5 py-[13px] bg-[#F4F8FD]/52 flex items-center justify-between gap-6">
+            <div className="px-5 py-[12px] bg-[#F4F8FD]/52 flex items-center justify-between gap-6">
               <span className="inline-flex items-center gap-2.5 shrink-0">
                 <Phone className={iconClass} strokeWidth={2} aria-hidden="true" />
                 <span className={labelClass}>WhatsApp Number</span>
@@ -213,7 +240,7 @@ export const FormalInvoicePreview: React.FC<FormalInvoicePreviewProps> = ({
             </div>
 
             {/* Student ID */}
-            <div className="px-5 py-[13px] bg-white/52 flex items-center justify-between gap-6">
+            <div className="px-5 py-[12px] bg-white/52 flex items-center justify-between gap-6">
               <span className="inline-flex items-center gap-2.5 shrink-0">
                 <IdCard className={iconClass} strokeWidth={2} aria-hidden="true" />
                 <span className={labelClass}>Student ID</span>
@@ -224,7 +251,7 @@ export const FormalInvoicePreview: React.FC<FormalInvoicePreviewProps> = ({
             </div>
 
             {/* Email Address */}
-            <div className="px-5 py-[13px] bg-[#F4F8FD]/52 flex items-center justify-between gap-6">
+            <div className="px-5 py-[12px] bg-[#F4F8FD]/52 flex items-center justify-between gap-6">
               <span className="inline-flex items-center gap-2.5 shrink-0">
                 <Mail className={iconClass} strokeWidth={2} aria-hidden="true" />
                 <span className={labelClass}>Email Address</span>
@@ -235,7 +262,7 @@ export const FormalInvoicePreview: React.FC<FormalInvoicePreviewProps> = ({
             </div>
 
             {/* Team Code */}
-            <div className="px-5 py-[13px] bg-white/52 flex items-center justify-between gap-6">
+            <div className="px-5 py-[12px] bg-white/52 flex items-center justify-between gap-6">
               <span className="inline-flex items-center gap-2.5 shrink-0">
                 <Hash className={iconClass} strokeWidth={2} aria-hidden="true" />
                 <span className={labelClass}>Team Code</span>
@@ -246,7 +273,7 @@ export const FormalInvoicePreview: React.FC<FormalInvoicePreviewProps> = ({
             </div>
 
             {/* Team Leader */}
-            <div className="px-5 py-[13px] bg-[#F4F8FD]/52 flex items-center justify-between gap-6">
+            <div className="px-5 py-[12px] bg-[#F4F8FD]/52 flex items-center justify-between gap-6">
               <span className="inline-flex items-center gap-2.5 shrink-0">
                 <Users className={iconClass} strokeWidth={2} aria-hidden="true" />
                 <span className={labelClass}>Team Leader</span>
@@ -262,7 +289,7 @@ export const FormalInvoicePreview: React.FC<FormalInvoicePreviewProps> = ({
             </div>
 
             {/* Team Trainer */}
-            <div className="px-5 py-[13px] bg-white/52 flex items-center justify-between gap-6">
+            <div className="px-5 py-[12px] bg-white/52 flex items-center justify-between gap-6">
               <span className="inline-flex items-center gap-2.5 shrink-0">
                 <Award className={iconClass} strokeWidth={2} aria-hidden="true" />
                 <span className={labelClass}>Team Trainer</span>
@@ -290,83 +317,97 @@ export const FormalInvoicePreview: React.FC<FormalInvoicePreviewProps> = ({
                 Payment &amp; Transaction
               </h2>
             </div>
-            <span className="text-[11px] font-semibold text-[#476285] tracking-[0.03em]">
+            <span className="text-[12.5px] font-bold text-[#2F4A6D] tracking-[0.02em]">
               Billing Summary
             </span>
           </div>
 
           <div className="divide-y divide-[#E2EAF3]">
-            {/* Amount Paid */}
-            <div className="px-5 py-[13px] bg-white/52 flex items-center justify-between gap-6">
-              <span className="inline-flex items-center gap-2.5 shrink-0">
-                <Banknote className={iconClass} strokeWidth={2} aria-hidden="true" />
-                <span className={labelClass}>Amount Paid</span>
-              </span>
-              <span className="inline-flex items-baseline gap-[2px] text-[15px] font-extrabold text-[#081C3B] tabular-nums text-right">
-                <span>{amountPaid}</span>
-                <span className="text-[14px] font-bold">{currencySymbol}</span>
-              </span>
-            </div>
-
-            {/* Cashback Received */}
-            <div className="px-5 py-[13px] bg-[#F4F8FD]/52 flex items-center justify-between gap-6">
-              <span className="inline-flex items-center gap-2.5 shrink-0">
-                <RotateCcw className={iconClass} strokeWidth={2} aria-hidden="true" />
-                <span className={labelClass}>Cashback Received</span>
-              </span>
-              <span className="inline-flex items-baseline gap-[2px] text-[15px] font-extrabold text-[#146C38] tabular-nums text-right">
-                <span>{cashback}</span>
-                <span className="text-[14px] font-bold">{currencySymbol}</span>
-              </span>
-            </div>
-
-            {/* Payment Method */}
-            <div className="px-5 py-[13px] bg-white/52 flex items-center justify-between gap-6">
-              <span className="inline-flex items-center gap-2.5 shrink-0">
-                <Wallet className={iconClass} strokeWidth={2} aria-hidden="true" />
-                <span className={labelClass}>Payment Method</span>
-              </span>
-              <span className="inline-flex items-center gap-2 shrink-0">
-                <InvoicePaymentIcon method={paymentMethod} sizeClass="w-[22px] h-[22px] rounded-[5px]" />
-                <span className="text-[14px] font-extrabold text-[#081C3B]">
-                  {paymentDisplayName}
+            {[
+              {
+                key: "amount-paid",
+                icon: <Banknote className={iconClass} strokeWidth={2} aria-hidden="true" />,
+                label: "Amount Paid",
+                value: (
+                  <span className="inline-flex items-baseline gap-[1px] text-[15.5px] font-bold text-[#081C3B] tabular-nums text-right">
+                    <span className={currencyGlyphClass}>{currencySymbol}</span>
+                    <span>{formattedAmountPaid}</span>
+                  </span>
+                ),
+              },
+              {
+                key: "cashback-received",
+                icon: <RotateCcw className={iconClass} strokeWidth={2} aria-hidden="true" />,
+                label: "Cashback Received",
+                value: (
+                  <span className="inline-flex items-baseline gap-[1px] text-[15.5px] font-bold text-[#146C38] tabular-nums text-right">
+                    <span className={currencyGlyphClass}>{currencySymbol}</span>
+                    <span>{formattedCashback}</span>
+                  </span>
+                ),
+              },
+              ...(hasDiscount
+                ? [
+                    {
+                      key: "special-discount",
+                      icon: <Tag className={iconClass} strokeWidth={2} aria-hidden="true" />,
+                      label: "Special Discount",
+                      value: (
+                        <span className="text-[14.5px] font-extrabold text-[#146C38] tabular-nums text-right">
+                          {discountPercent}% OFF
+                        </span>
+                      ),
+                    },
+                  ]
+                : []),
+              {
+                key: "payment-method",
+                icon: <Wallet className={iconClass} strokeWidth={2} aria-hidden="true" />,
+                label: "Payment Method",
+                value: (
+                  <span className="inline-flex items-center gap-2 shrink-0">
+                    <InvoicePaymentIcon method={paymentMethod} sizeClass="w-[22px] h-[22px] rounded-[5px]" />
+                    <span className="text-[14px] font-extrabold text-[#081C3B]">
+                      {paymentDisplayName}
+                    </span>
+                  </span>
+                ),
+              },
+              {
+                key: "transaction-id",
+                icon: <ReceiptText className={iconClass} strokeWidth={2} aria-hidden="true" />,
+                label: "Transaction ID",
+                value: (
+                  <span className="text-[14px] font-bold font-mono uppercase text-[#081C3B] tabular-nums tracking-[0.04em] text-right">
+                    {cleanTxId}
+                  </span>
+                ),
+              },
+              {
+                key: "payment-status",
+                icon: <ShieldCheck className={iconClass} strokeWidth={2} aria-hidden="true" />,
+                label: "Payment Status",
+                value: (
+                  <span className="inline-flex items-center gap-1.5 text-[14px] font-extrabold text-[#146C38] leading-none">
+                    <span className="w-2 h-2 rounded-full bg-[#16A34A]" aria-hidden="true" />
+                    Verified
+                  </span>
+                ),
+              },
+            ].map((row, idx) => (
+              <div
+                key={row.key}
+                className={`px-5 py-[12px] ${
+                  idx % 2 === 0 ? "bg-white/52" : "bg-[#F4F8FD]/52"
+                } flex items-center justify-between gap-6`}
+              >
+                <span className="inline-flex items-center gap-2.5 shrink-0">
+                  {row.icon}
+                  <span className={labelClass}>{row.label}</span>
                 </span>
-              </span>
-            </div>
-
-            {/* Transaction ID */}
-            <div className="px-5 py-[13px] bg-[#F4F8FD]/52 flex items-center justify-between gap-6">
-              <span className="inline-flex items-center gap-2.5 shrink-0">
-                <ReceiptText className={iconClass} strokeWidth={2} aria-hidden="true" />
-                <span className={labelClass}>Transaction ID</span>
-              </span>
-              <span className="text-[14px] font-bold font-mono uppercase text-[#081C3B] tabular-nums tracking-[0.04em] text-right">
-                {cleanTxId}
-              </span>
-            </div>
-
-            {/* Invoice Date */}
-            <div className="px-5 py-[13px] bg-white/52 flex items-center justify-between gap-6">
-              <span className="inline-flex items-center gap-2.5 shrink-0">
-                <CalendarDays className={iconClass} strokeWidth={2} aria-hidden="true" />
-                <span className={labelClass}>Invoice Date</span>
-              </span>
-              <span className="text-[14px] font-bold text-[#081C3B] tabular-nums text-right">
-                {date}
-              </span>
-            </div>
-
-            {/* Payment Status */}
-            <div className="px-5 py-[13px] bg-[#F4F8FD]/52 flex items-center justify-between gap-6">
-              <span className="inline-flex items-center gap-2.5 shrink-0">
-                <ShieldCheck className={iconClass} strokeWidth={2} aria-hidden="true" />
-                <span className={labelClass}>Payment Status</span>
-              </span>
-              <span className="inline-flex items-center gap-1.5 text-[14px] font-extrabold text-[#146C38] leading-none">
-                <span className="w-2 h-2 rounded-full bg-[#16A34A]" aria-hidden="true" />
-                Verified
-              </span>
-            </div>
+                {row.value}
+              </div>
+            ))}
           </div>
         </div>
       </div>
@@ -379,17 +420,20 @@ export const FormalInvoicePreview: React.FC<FormalInvoicePreviewProps> = ({
               <QRCodeSVG value={shareLink} size={70} fgColor="#081C3B" bgColor="#FFFFFF" level="M" />
             </div>
 
-            <div className="flex flex-col gap-1.5 text-[12.5px] leading-tight min-w-0">
-              <span className="text-[#334B6B] font-medium truncate">
+            <div className="flex flex-col gap-1.5 text-[13px] leading-tight min-w-0">
+              <span className="text-[#2A4263] font-semibold truncate">
                 Verification Portal:{" "}
                 <span className="font-bold text-[#081C3B]">{cleanWebsite}</span>
               </span>
-              <span className="text-[#334B6B] font-medium tabular-nums truncate">
+              <span className="text-[#2A4263] font-semibold tabular-nums truncate">
                 Invoice No:{" "}
                 <span className="font-bold text-[#081C3B]">{invoiceNumber}</span>
               </span>
-              <span className="text-[#476285] font-medium tabular-nums truncate">
-                Issued: {date}
+              <span className="text-[#2A4263] font-semibold tabular-nums truncate">
+                Issued:{" "}
+                <span className="font-bold text-[#081C3B]">
+                  {date}, {activationTime}
+                </span>
               </span>
             </div>
           </div>
@@ -407,7 +451,7 @@ export const FormalInvoicePreview: React.FC<FormalInvoicePreviewProps> = ({
           </div>
         </div>
 
-        <p className="mt-5 text-[11px] font-medium text-[#546E8F] text-center tracking-[0.01em] leading-snug">
+        <p className="mt-4.5 text-[12px] font-semibold text-[#2E4668] text-center tracking-[0.01em] leading-snug">
           Official verified invoice issued as proof of payment and account activation.
         </p>
       </div>
@@ -415,7 +459,10 @@ export const FormalInvoicePreview: React.FC<FormalInvoicePreviewProps> = ({
 
       {/* 6. Crisp Corporate Bottom Footer Bar */}
       <div className="bg-[#0C254E] px-9 py-4 flex items-center justify-between gap-4 text-[12px] text-[#DCE7F7] font-semibold leading-[1.35]">
-        <span className="truncate tracking-[0.01em]">{cleanWebsite}</span>
+        <span className="inline-flex items-center gap-1.5 min-w-0">
+          <Globe className="w-[14px] h-[14px] text-[#9CC0EE] shrink-0" strokeWidth={2} aria-hidden="true" />
+          <span className="truncate tracking-[0.01em]">{cleanWebsite}</span>
+        </span>
         <span className="truncate text-right tracking-[0.02em]">
           {trimmedCompany} E-Learning Platform
         </span>

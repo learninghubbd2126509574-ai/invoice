@@ -155,7 +155,7 @@ export const InvoiceSecurityWatermark: React.FC<{
       className="absolute inset-0 pointer-events-none select-none overflow-hidden z-0 flex items-center justify-center"
       aria-hidden="true"
     >
-      <div className="w-[410px] h-[410px] rounded-full overflow-hidden flex items-center justify-center opacity-[0.045]">
+      <div className="w-[410px] h-[410px] rounded-full overflow-hidden flex items-center justify-center opacity-[0.025]">
         <img
           src="/assets/aistudio/WhatsApp_Image_2026-12-28_at_12.03.32_AM_13b4ca8d.jpeg"
           alt={`${companyName} watermark`}

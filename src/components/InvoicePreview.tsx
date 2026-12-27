@@ -6,6 +6,7 @@ import {
   getPaymentMethodTextClass,
   getPaymentMethodBorderTopClass,
   getCurrencySymbol,
+  formatCurrencyAmount,
 } from "./BrandLogos";
 import { QRCodeSVG } from "qrcode.react";
 import { Handshake } from "lucide-react";
@@ -612,12 +613,12 @@ export const InvoicePreview: React.FC<InvoicePreviewProps> = ({
               CASHBACK RECEIVED
             </span>
             <div className="flex items-center justify-between gap-1.5 mt-1.5">
-              <div className="flex items-baseline gap-[2px]">
-                <span className="text-[19px] font-black text-[#0B2548] tabular-nums tracking-tight leading-none">
-                  {cashback}
-                </span>
-                <span className="text-[14px] font-extrabold text-[#0B2548] leading-none">
+              <div className="flex items-baseline gap-[1px]">
+                <span className="font-['Noto_Sans_Bengali','Plus_Jakarta_Sans',sans-serif] text-[15.5px] font-medium text-[#0B2548] leading-none">
                   {currencySymbol}
+                </span>
+                <span className="text-[16px] font-bold text-[#0B2548] tabular-nums tracking-tight leading-none">
+                  {formatCurrencyAmount(cashback)}
                 </span>
               </div>
               <span className="inline-flex items-center h-[19px] px-2 rounded-md bg-[#EEF8F2] border border-[#B6E2C7] text-[#156E3A] text-[9px] font-bold tracking-[0.01em] leading-none whitespace-nowrap shrink-0">
@@ -672,12 +673,12 @@ export const InvoicePreview: React.FC<InvoicePreviewProps> = ({
               AMOUNT PAID
             </span>
             <div className="flex items-center justify-between gap-1.5 mt-1.5">
-              <div className="flex items-baseline gap-[2px]">
-                <span className="text-[19px] font-black text-[#0B2548] tabular-nums tracking-tight leading-none">
-                  {amountPaid}
-                </span>
-                <span className="text-[14px] font-extrabold text-[#0B2548] leading-none">
+              <div className="flex items-baseline gap-[1px]">
+                <span className="font-['Noto_Sans_Bengali','Plus_Jakarta_Sans',sans-serif] text-[15.5px] font-medium text-[#0B2548] leading-none">
                   {currencySymbol}
+                </span>
+                <span className="text-[16px] font-bold text-[#0B2548] tabular-nums tracking-tight leading-none">
+                  {formatCurrencyAmount(amountPaid)}
                 </span>
               </div>
               <span className="inline-flex items-center gap-1 h-[19px] px-2 rounded-md bg-[#EEF8F2] border border-[#B6E2C7] text-[#156E3A] text-[9px] font-bold tracking-[0.01em] leading-none whitespace-nowrap shrink-0">

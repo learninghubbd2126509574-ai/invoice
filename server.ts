@@ -134,6 +134,12 @@ function sanitizeInvoicePayload(raw: unknown, forcedId?: string): Record<string,
   if (typeof obj.avatarUrl === "string" && obj.avatarUrl.trim()) {
     cleaned.avatarUrl = isSafeImageSrc(obj.avatarUrl) ? obj.avatarUrl.trim() : "";
   }
+  if (typeof obj.createdAt === "string" && obj.createdAt.trim()) {
+    cleaned.createdAt = clampString(obj.createdAt, 64);
+  }
+  if (typeof obj.regularAdmissionFee === "string" && obj.regularAdmissionFee.trim()) {
+    cleaned.regularAdmissionFee = clampString(obj.regularAdmissionFee, 40);
+  }
 
   return cleaned;
 }
@@ -423,6 +429,7 @@ interface StoredAdminSettings {
   logoUrl: string;
   hasLogo: boolean;
   invoiceTemplate: "classic" | "formal";
+  regularAdmissionFee?: string;
   demoPurgedV2: boolean;
   updatedAt: number;
   adminPinHash?: string;
@@ -457,6 +464,7 @@ function normalizeStoredSettings(raw: any): StoredAdminSettings {
     logoUrl,
     hasLogo: typeof raw?.hasLogo === "boolean" ? raw.hasLogo : Boolean(logoUrl),
     invoiceTemplate: raw?.invoiceTemplate === "formal" ? "formal" : "classic",
+    regularAdmissionFee: clampString(raw?.regularAdmissionFee, 40),
     demoPurgedV2: Boolean(raw?.demoPurgedV2),
     updatedAt,
     ...(adminPinHash ? { adminPinHash } : {}),
@@ -519,6 +527,10 @@ async function readStoredAdminSettings(): Promise<StoredAdminSettings | null> {
               ? parsedEmail.hasLogo
               : Boolean(data.logoUrl),
           invoiceTemplate: parsedEmail.invoiceTemplate,
+          regularAdmissionFee:
+            typeof parsedEmail.regularAdmissionFee === "string"
+              ? parsedEmail.regularAdmissionFee
+              : "",
           demoPurgedV2: Boolean(parsedEmail.demoPurgedV2),
           updatedAt: typeof parsedEmail.updatedAt === "number" ? parsedEmail.updatedAt : 1,
           adminPinHash:
@@ -559,6 +571,7 @@ async function writeStoredAdminSettings(next: StoredAdminSettings): Promise<void
         selectedTr: next.selectedTr,
         hasLogo: Boolean(next.logoUrl),
         invoiceTemplate: next.invoiceTemplate,
+        regularAdmissionFee: next.regularAdmissionFee || "",
         demoPurgedV2: true,
         updatedAt: next.updatedAt,
         ...(next.adminPinHash ? { adminPinHash: next.adminPinHash } : {}),
@@ -950,6 +963,10 @@ app.post("/api/admin-settings", requireCsrfProtection, requireAdminAuth, async (
       logoUrl: payload.logoUrl,
       hasLogo: Boolean(payload.logoUrl && isSafeImageSrc(payload.logoUrl)),
       invoiceTemplate: payload.invoiceTemplate === "formal" ? "formal" : "classic",
+      regularAdmissionFee:
+        payload.regularAdmissionFee !== undefined
+          ? clampString(payload.regularAdmissionFee, 40)
+          : existing?.regularAdmissionFee || "",
       demoPurgedV2: true,
       updatedAt:
         typeof payload.updatedAt === "number" && Number.isFinite(payload.updatedAt)

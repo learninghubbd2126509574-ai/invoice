@@ -39,6 +39,7 @@ export interface PersistentAdminSettings {
   logoUrl: string;
   hasLogo?: boolean;
   invoiceTemplate?: InvoiceTemplate;
+  regularAdmissionFee?: string;
   demoPurgedV2?: boolean;
   updatedAt: number;
 }
@@ -64,6 +65,7 @@ function sanitizeSettings(
         logoUrl: "",
         hasLogo: false,
         invoiceTemplate: "classic",
+        regularAdmissionFee: "",
         demoPurgedV2: true,
         updatedAt: 0,
       },
@@ -82,6 +84,10 @@ function sanitizeSettings(
   const logoUrl = sanitizeImageSrc(raw.logoUrl);
   const hasLogo = typeof raw.hasLogo === "boolean" ? raw.hasLogo : Boolean(logoUrl);
   const invoiceTemplate: InvoiceTemplate = raw.invoiceTemplate === "formal" ? "formal" : "classic";
+  const regularAdmissionFee =
+    typeof raw.regularAdmissionFee === "string"
+      ? raw.regularAdmissionFee.trim().slice(0, 40)
+      : "";
   const updatedAt = typeof raw.updatedAt === "number" && Number.isFinite(raw.updatedAt) ? raw.updatedAt : 0;
 
   let didPurgeDemo = false;
@@ -119,6 +125,7 @@ function sanitizeSettings(
       logoUrl,
       hasLogo,
       invoiceTemplate,
+      regularAdmissionFee,
       demoPurgedV2: true,
       updatedAt,
     },
@@ -209,6 +216,7 @@ export function getInitialAdminSettingsSync(): PersistentAdminSettings {
       logoUrl,
       hasLogo: hasLogoRaw !== null ? hasLogoRaw === "true" : Boolean(logoUrl),
       invoiceTemplate: savedTemplate === "formal" ? "formal" : "classic",
+      regularAdmissionFee: localStorage.getItem("regular_admission_fee") || "",
       demoPurgedV2,
       updatedAt,
     });
@@ -233,6 +241,7 @@ function writeToLocalStorage(settings: PersistentAdminSettings): void {
     localStorage.setItem("admin_settings_updated_at", String(settings.updatedAt));
     localStorage.setItem("admin_settings_has_logo", settings.hasLogo ? "true" : "false");
     localStorage.setItem("last_selected_invoice_template", settings.invoiceTemplate === "formal" ? "formal" : "classic");
+    localStorage.setItem("regular_admission_fee", settings.regularAdmissionFee || "");
     localStorage.setItem("admin_settings_demo_purged_v2", "true");
   } catch (err) {
     console.warn("localStorage metadata write warning:", err);
@@ -295,6 +304,7 @@ async function syncSettingsToRemote(settings: PersistentAdminSettings): Promise<
       selectedTr: settings.selectedTr,
       hasLogo: Boolean(settings.logoUrl),
       invoiceTemplate: settings.invoiceTemplate === "formal" ? "formal" : "classic",
+      regularAdmissionFee: settings.regularAdmissionFee || "",
       demoPurgedV2: true,
       updatedAt: settings.updatedAt,
       ...(existingPinHash ? { adminPinHash: existingPinHash } : {}),
@@ -380,6 +390,10 @@ export async function savePermanentAdminSettings(
     logoUrl: nextLogoUrl,
     hasLogo: Boolean(nextLogoUrl),
     invoiceTemplate: nextTemplate,
+    regularAdmissionFee:
+      partial.regularAdmissionFee !== undefined
+        ? partial.regularAdmissionFee.trim().slice(0, 40)
+        : base.regularAdmissionFee || "",
     demoPurgedV2: true,
     updatedAt: Date.now(),
   };
@@ -471,6 +485,10 @@ export async function hydratePermanentAdminSettings(): Promise<PersistentAdminSe
                 ? parsedEmail.hasLogo
                 : Boolean(data.logoUrl),
             invoiceTemplate: parsedEmail.invoiceTemplate === "formal" ? "formal" : "classic",
+            regularAdmissionFee:
+              typeof parsedEmail.regularAdmissionFee === "string"
+                ? parsedEmail.regularAdmissionFee
+                : "",
             demoPurgedV2: Boolean(parsedEmail.demoPurgedV2),
             updatedAt: typeof parsedEmail.updatedAt === "number" ? parsedEmail.updatedAt : 1,
           };

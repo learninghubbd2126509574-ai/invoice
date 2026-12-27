@@ -2,7 +2,7 @@ import React, { useState, useEffect, useRef } from "react";
 import { InvoiceData, InvoiceTemplate } from "./types";
 import { AdminPanel } from "./components/AdminPanel";
 import { InvoicePreview } from "./components/InvoicePreview";
-import { PaymentMethodLogo, getCurrencySymbol } from "./components/BrandLogos";
+import { PaymentMethodLogo, getCurrencySymbol, formatCurrencyAmount } from "./components/BrandLogos";
 import { PinLockScreen } from "./components/PinLockScreen";
 import { getTodayFormattedDate } from "./utils/dateUtils";
 import {
@@ -178,6 +178,7 @@ export default function App() {
       teamLeader: initialSettings.selectedTl || "",
       date: getTodayFormattedDate(),
       logoUrl: initialSettings.logoUrl || "",
+      regularAdmissionFee: initialSettings.regularAdmissionFee || "",
     };
   });
   const [isUnlocked, setIsUnlocked] = useState<boolean>(false);
@@ -410,6 +411,7 @@ export default function App() {
         teamLeader: persisted.selectedTl || "",
         teamTrainer: persisted.selectedTr || "",
         template: nextTpl,
+        regularAdmissionFee: persisted.regularAdmissionFee || "",
       }));
     });
     return () => {
@@ -567,6 +569,7 @@ export default function App() {
         logoUrl: sanitizeImageSrc(invoiceData.logoUrl),
         template: invoiceTemplate,
         date: invoiceData.date || getTodayFormattedDate(),
+        createdAt: new Date().toISOString(),
       };
 
       setGeneratedId(uniqueId);
@@ -887,9 +890,11 @@ export default function App() {
                     <span className="text-[11px] font-medium text-slate-500 leading-none">
                       মোট পেমেন্ট
                     </span>
-                    <span className="inline-flex items-baseline gap-[2px] text-base sm:text-lg font-extrabold text-[#0E2954] tabular-nums mt-1.5 leading-none">
-                      <span>{verifiedData.amountPaid}</span>
-                      <span className="text-[15px] font-bold">{getCurrencySymbol(verifiedData.paymentMethod)}</span>
+                    <span className="inline-flex items-baseline gap-[1px] text-base sm:text-lg font-bold text-[#0E2954] tabular-nums mt-1.5 leading-none">
+                      <span className="font-['Noto_Sans_Bengali','Plus_Jakarta_Sans',sans-serif] font-medium">
+                        {getCurrencySymbol(verifiedData.paymentMethod)}
+                      </span>
+                      <span>{formatCurrencyAmount(verifiedData.amountPaid)}</span>
                     </span>
                   </div>
 
@@ -897,9 +902,11 @@ export default function App() {
                     <span className="text-[11px] font-medium text-slate-500 leading-none">
                       ক্যাশব্যাক
                     </span>
-                    <span className="inline-flex items-baseline gap-[2px] text-base sm:text-lg font-extrabold text-emerald-700 tabular-nums mt-1.5 leading-none">
-                      <span>{verifiedData.cashback}</span>
-                      <span className="text-[15px] font-bold">{getCurrencySymbol(verifiedData.paymentMethod)}</span>
+                    <span className="inline-flex items-baseline gap-[1px] text-base sm:text-lg font-bold text-emerald-700 tabular-nums mt-1.5 leading-none">
+                      <span className="font-['Noto_Sans_Bengali','Plus_Jakarta_Sans',sans-serif] font-medium">
+                        {getCurrencySymbol(verifiedData.paymentMethod)}
+                      </span>
+                      <span>{formatCurrencyAmount(verifiedData.cashback)}</span>
                     </span>
                   </div>
 

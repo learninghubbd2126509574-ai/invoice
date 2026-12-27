@@ -19,4 +19,6 @@ export interface InvoiceData {
   logoUrl?: string; // base64 custom company logo
   avatarUrl?: string; // base64 custom profile photo
   template?: InvoiceTemplate; // selected invoice design template
+  createdAt?: string; // ISO timestamp when the invoice was created
+  regularAdmissionFee?: string; // main admission fee used to calculate Special Discount on the formal invoice
 }
