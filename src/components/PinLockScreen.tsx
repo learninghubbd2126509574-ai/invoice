@@ -1,10 +1,12 @@
 import React, { useState, useEffect, useCallback } from "react";
 import { ShieldCheck, Delete, RefreshCw } from "lucide-react";
 import { secureApiFetch, isJsonResponse } from "../utils/security";
+import { loginPinStatic, setupPinStatic } from "../utils/pinAuth";
 
 interface PinLockScreenProps {
-  onUnlock: () => void;
+  onUnlock: (usedStaticMode?: boolean) => void;
   initialNeedsSetup?: boolean;
+  isStaticHosting?: boolean;
 }
 
 const PIN_LENGTH = 4;
@@ -20,6 +22,7 @@ type SetupStep = "create" | "confirm";
 export const PinLockScreen: React.FC<PinLockScreenProps> = ({
   onUnlock,
   initialNeedsSetup = false,
+  isStaticHosting = false,
 }) => {
   const [needsSetup, setNeedsSetup] = useState<boolean>(initialNeedsSetup);
   const [setupStep, setSetupStep] = useState<SetupStep>("create");
@@ -43,6 +46,48 @@ export const PinLockScreen: React.FC<PinLockScreenProps> = ({
     }, 420);
   }, []);
 
+  const submitStaticSetup = useCallback(
+    async (enteredPin: string) => {
+      try {
+        const result = await setupPinStatic(enteredPin);
+        if (result.ok) {
+          onUnlock(true);
+          return;
+        }
+        if (result.conflict) {
+          setNeedsSetup(false);
+          setSetupStep("create");
+          setPendingSetupPin("");
+        }
+        showErrorAndReset(result.error || "পিন সেট করা যায়নি");
+      } catch {
+        showErrorAndReset("ডাটাবেজের সাথে সংযোগ ব্যর্থ হয়েছে");
+      }
+    },
+    [onUnlock, showErrorAndReset]
+  );
+
+  const submitStaticLogin = useCallback(
+    async (enteredPin: string) => {
+      try {
+        const result = await loginPinStatic(enteredPin);
+        if (result.ok) {
+          onUnlock(true);
+          return;
+        }
+        if (result.needsSetup) {
+          setNeedsSetup(true);
+          setSetupStep("create");
+          setPendingSetupPin("");
+        }
+        showErrorAndReset(result.error || "ভুল পিন, আবার চেষ্টা করুন");
+      } catch {
+        showErrorAndReset("ডাটাবেজের সাথে সংযোগ ব্যর্থ হয়েছে");
+      }
+    },
+    [onUnlock, showErrorAndReset]
+  );
+
   const submitPin = useCallback(
     async (enteredPin: string) => {
       if (isSubmitting) return;
@@ -65,17 +110,24 @@ export const PinLockScreen: React.FC<PinLockScreenProps> = ({
 
         setIsSubmitting(true);
         try {
+          if (isStaticHosting) {
+            await submitStaticSetup(enteredPin);
+            return;
+          }
+
           const res = await secureApiFetch("/api/auth/setup", {
             method: "POST",
             body: JSON.stringify({ pin: enteredPin }),
           });
-          if (!isJsonResponse(res)) {
-            showErrorAndReset("সার্ভার সংযোগ পাওয়া যায়নি");
+
+          if (!isJsonResponse(res) || res.status === 404 || res.status === 405) {
+            await submitStaticSetup(enteredPin);
             return;
           }
+
           const data = await res.json();
           if (res.ok && data?.authenticated) {
-            onUnlock();
+            onUnlock(false);
             return;
           }
           if (res.status === 409) {
@@ -85,7 +137,7 @@ export const PinLockScreen: React.FC<PinLockScreenProps> = ({
           }
           showErrorAndReset(data?.error || "পিন সেট করা যায়নি");
         } catch {
-          showErrorAndReset("সার্ভারের সাথে সংযোগ ব্যর্থ হয়েছে");
+          await submitStaticSetup(enteredPin);
         } finally {
           setIsSubmitting(false);
         }
@@ -94,17 +146,25 @@ export const PinLockScreen: React.FC<PinLockScreenProps> = ({
 
       setIsSubmitting(true);
       try {
+        if (isStaticHosting) {
+          await submitStaticLogin(enteredPin);
+          return;
+        }
+
         const res = await secureApiFetch("/api/auth/login", {
           method: "POST",
           body: JSON.stringify({ pin: enteredPin }),
         });
-        if (!isJsonResponse(res)) {
-          showErrorAndReset("সার্ভার সংযোগ পাওয়া যায়নি");
+
+        // Static deployments (e.g., Vercel SPA rewrite) return index.html instead of JSON
+        if (!isJsonResponse(res) || res.status === 404 || res.status === 405) {
+          await submitStaticLogin(enteredPin);
           return;
         }
+
         const data = await res.json();
         if (res.ok && data?.authenticated) {
-          onUnlock();
+          onUnlock(false);
           return;
         }
         if (data?.needsSetup) {
@@ -116,12 +176,22 @@ export const PinLockScreen: React.FC<PinLockScreenProps> = ({
         }
         showErrorAndReset(data?.error || "ভুল পিন, আবার চেষ্টা করুন");
       } catch {
-        showErrorAndReset("সার্ভারের সাথে সংযোগ ব্যর্থ হয়েছে");
+        await submitStaticLogin(enteredPin);
       } finally {
         setIsSubmitting(false);
       }
     },
-    [isSubmitting, needsSetup, setupStep, pendingSetupPin, onUnlock, showErrorAndReset]
+    [
+      isSubmitting,
+      needsSetup,
+      setupStep,
+      pendingSetupPin,
+      isStaticHosting,
+      onUnlock,
+      showErrorAndReset,
+      submitStaticSetup,
+      submitStaticLogin,
+    ]
   );
 
   const handleDigit = useCallback(

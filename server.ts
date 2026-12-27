@@ -201,25 +201,62 @@ function pruneExpiredAuthState() {
 
 setInterval(pruneExpiredAuthState, 5 * 60 * 1000).unref();
 
+const PBKDF2_ITERATIONS = 100_000;
+const PBKDF2_KEY_LEN = 32;
+
 function hashPin(pin: string): string {
   const salt = crypto.randomBytes(16).toString("hex");
-  const derived = crypto.scryptSync(pin, salt, 64).toString("hex");
-  return `${salt}:${derived}`;
+  const derived = crypto
+    .pbkdf2Sync(pin, Buffer.from(salt, "hex"), PBKDF2_ITERATIONS, PBKDF2_KEY_LEN, "sha256")
+    .toString("hex");
+  return `pbkdf2:${PBKDF2_ITERATIONS}:${salt}:${derived}`;
 }
 
-function verifyPinHash(pin: string, storedHash: string): boolean {
+function verifyPinHash(pin: string, storedHash: string): { valid: boolean; needsUpgrade: boolean } {
   const parts = storedHash.split(":");
-  if (parts.length !== 2) return false;
-  const [salt, expectedHex] = parts;
-  if (!salt || !expectedHex) return false;
-  try {
-    const derived = crypto.scryptSync(pin, salt, 64);
-    const expected = Buffer.from(expectedHex, "hex");
-    if (derived.length !== expected.length) return false;
-    return crypto.timingSafeEqual(derived, expected);
-  } catch {
-    return false;
+
+  // Portable PBKDF2-SHA256 format: pbkdf2:<iterations>:<saltHex>:<hashHex>
+  if (parts.length === 4 && parts[0] === "pbkdf2") {
+    const iterations = Number(parts[1]);
+    const saltHex = parts[2];
+    const expectedHex = parts[3];
+    if (!Number.isFinite(iterations) || iterations < 10_000 || !saltHex || !expectedHex) {
+      return { valid: false, needsUpgrade: false };
+    }
+    try {
+      const expected = Buffer.from(expectedHex, "hex");
+      const derived = crypto.pbkdf2Sync(
+        pin,
+        Buffer.from(saltHex, "hex"),
+        iterations,
+        expected.length,
+        "sha256"
+      );
+      if (derived.length !== expected.length) {
+        return { valid: false, needsUpgrade: false };
+      }
+      return { valid: crypto.timingSafeEqual(derived, expected), needsUpgrade: false };
+    } catch {
+      return { valid: false, needsUpgrade: false };
+    }
   }
+
+  // Legacy scrypt format: <salt>:<hashHex> (auto-upgraded to portable pbkdf2 on login)
+  if (parts.length === 2) {
+    const [salt, expectedHex] = parts;
+    if (!salt || !expectedHex) return { valid: false, needsUpgrade: false };
+    try {
+      const derived = crypto.scryptSync(pin, salt, 64);
+      const expected = Buffer.from(expectedHex, "hex");
+      if (derived.length !== expected.length) return { valid: false, needsUpgrade: false };
+      const ok = crypto.timingSafeEqual(derived, expected);
+      return { valid: ok, needsUpgrade: ok };
+    } catch {
+      return { valid: false, needsUpgrade: false };
+    }
+  }
+
+  return { valid: false, needsUpgrade: false };
 }
 
 function timingSafeStringEqual(a: string, b: string): boolean {
@@ -666,7 +703,16 @@ app.post("/api/auth/login", requireCsrfProtection, async (req, res) => {
           needsSetup: true,
         });
       }
-      valid = verifyPinHash(pin, existing.adminPinHash);
+      const check = verifyPinHash(pin, existing.adminPinHash);
+      valid = check.valid;
+      if (check.valid && check.needsUpgrade) {
+        const upgraded: StoredAdminSettings = {
+          ...existing,
+          adminPinHash: hashPin(pin),
+          updatedAt: Math.max(Date.now(), existing.updatedAt + 1),
+        };
+        await writeStoredAdminSettings(upgraded);
+      }
     }
 
     if (!valid) {

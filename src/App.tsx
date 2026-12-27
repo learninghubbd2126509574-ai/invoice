@@ -21,6 +21,11 @@ import {
   secureApiFetch,
 } from "./utils/security";
 import {
+  getStaticAuthStatus,
+  isStaticSessionUnlocked,
+  setStaticSessionUnlocked,
+} from "./utils/pinAuth";
+import {
   ShieldCheck,
   Download,
   CheckCircle,
@@ -183,6 +188,7 @@ export default function App() {
     return true;
   });
   const [needsPinSetup, setNeedsPinSetup] = useState<boolean>(false);
+  const [isStaticHosting, setIsStaticHosting] = useState<boolean>(false);
   const [invoiceTemplate, setInvoiceTemplate] = useState<InvoiceTemplate>(() => {
     try {
       const saved = localStorage.getItem("last_selected_invoice_template");
@@ -222,11 +228,15 @@ export default function App() {
     void savePermanentAdminSettings({ invoiceTemplate: nextTemplate });
   };
 
-  const handleUnlock = () => {
+  const handleUnlock = (usedStaticMode = false) => {
     try {
       localStorage.removeItem("admin_pin_unlocked");
     } catch {
       // ignore
+    }
+    if (usedStaticMode) {
+      setIsStaticHosting(true);
+      setStaticSessionUnlocked(true);
     }
     setNeedsPinSetup(false);
     setIsUnlocked(true);
@@ -238,17 +248,20 @@ export default function App() {
     } catch {
       // ignore
     }
-    try {
-      await secureApiFetch("/api/auth/logout", { method: "POST" });
-    } catch {
-      // ignore network errors on static hosting
+    setStaticSessionUnlocked(false);
+    if (!isStaticHosting) {
+      try {
+        await secureApiFetch("/api/auth/logout", { method: "POST" });
+      } catch {
+        // ignore network errors on static hosting
+      }
     }
     setGeneratedId(null);
     setShowClearConfirm(false);
     setIsUnlocked(false);
   };
 
-  // Verify server-side session cookie for Admin Studio (shared ?id= links skip completely)
+  // Verify server-side session cookie (or static Supabase PBKDF2 mode on Vercel) for Admin Studio
   useEffect(() => {
     if (verificationId) {
       setIsAuthChecking(false);
@@ -261,15 +274,32 @@ export default function App() {
         if (res.ok && isJsonResponse(res)) {
           const data = await res.json();
           if (!active) return;
+          setIsStaticHosting(false);
+          setStaticSessionUnlocked(false);
           setNeedsPinSetup(Boolean(data?.needsSetup));
           setIsUnlocked(Boolean(data?.authenticated));
+          return;
         }
       } catch {
-        // Stay locked if auth endpoint is unreachable
+        // Fall through to static hosting detection
+      }
+
+      // Static hosting fallback (e.g., Vercel SPA rewrite returns index.html instead of JSON)
+      if (!active) return;
+      setIsStaticHosting(true);
+      try {
+        const status = await getStaticAuthStatus();
+        if (!active) return;
+        setNeedsPinSetup(status.needsSetup);
+        setIsUnlocked(!status.needsSetup && isStaticSessionUnlocked());
+      } catch {
+        if (active) setIsUnlocked(false);
       } finally {
         if (active) setIsAuthChecking(false);
       }
-    })();
+    })().finally(() => {
+      if (active) setIsAuthChecking(false);
+    });
     return () => {
       active = false;
     };
@@ -1033,7 +1063,13 @@ export default function App() {
   }
 
   if (!isUnlocked) {
-    return <PinLockScreen onUnlock={handleUnlock} initialNeedsSetup={needsPinSetup} />;
+    return (
+      <PinLockScreen
+        onUnlock={handleUnlock}
+        initialNeedsSetup={needsPinSetup}
+        isStaticHosting={isStaticHosting}
+      />
+    );
   }
 
   // --- RENDER 3: ADMIN CREATOR STUDIO ---
