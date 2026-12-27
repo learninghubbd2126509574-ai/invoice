@@ -11,6 +11,20 @@ import {
 } from "./InvoiceShared";
 import { QRCodeSVG } from "qrcode.react";
 import { sanitizeImageSrc } from "../utils/security";
+import {
+  User,
+  Phone,
+  IdCard,
+  Mail,
+  Hash,
+  Users,
+  Award,
+  Banknote,
+  RotateCcw,
+  Wallet,
+  ReceiptText,
+  CalendarDays,
+} from "lucide-react";
 
 interface FormalInvoicePreviewProps {
   data: InvoiceData;
@@ -19,8 +33,9 @@ interface FormalInvoicePreviewProps {
 }
 
 /**
- * Clean Swiss-Minimal Formal Invoice Design (Template 2)
- * Closely matches the executive navy-header minimalist receipt layout while displaying all existing student invoice details.
+ * Refined Executive Formal Invoice Design (Template 2)
+ * Crisp high-contrast typography, structured ledger cards, subtle zebra striping,
+ * and Swiss corporate-navy balance for crystal-clear mobile & WhatsApp readability.
  */
 export const FormalInvoicePreview: React.FC<FormalInvoicePreviewProps> = ({
   data,
@@ -76,13 +91,17 @@ export const FormalInvoicePreview: React.FC<FormalInvoicePreviewProps> = ({
       ? `${window.location.origin}/?id=${data.id || `UE${cleanStudentId}`}&tpl=formal`
       : `https://${cleanWebsite}`);
 
+  const labelClass =
+    "text-[13.5px] font-semibold text-[#2A4263] leading-none whitespace-nowrap";
+  const iconClass = "w-[15px] h-[15px] text-[#41618B] shrink-0";
+
   return (
     <div
       id={captureId}
-      className="w-[680px] bg-white text-[#0B234A] flex flex-col font-sans select-none mx-auto relative overflow-hidden"
+      className="w-[680px] bg-white text-[#081C3B] flex flex-col font-sans select-none mx-auto relative overflow-hidden"
     >
-      {/* 1. Solid Corporate Navy Header */}
-      <div className="bg-[#0B234A] px-9 py-6 flex items-center justify-between gap-6">
+      {/* 1. Executive Corporate Navy Header */}
+      <div className="bg-gradient-to-r from-[#081B3A] via-[#0C254E] to-[#133A70] border-b-[3px] border-[#2563A6] px-9 py-5.5 flex items-center justify-between gap-6">
         <div className="flex items-center gap-4 min-w-0">
           <div className="w-[54px] h-[54px] rounded-full shrink-0 overflow-hidden flex items-center justify-center">
             {safeLogoUrl ? (
@@ -98,225 +117,274 @@ export const FormalInvoicePreview: React.FC<FormalInvoicePreviewProps> = ({
           </div>
 
           <div className="flex flex-col min-w-0">
-            <h1 className="text-[26px] font-bold tracking-[-0.02em] text-white leading-none truncate">
+            <h1 className="text-[26px] font-extrabold tracking-[-0.02em] text-white leading-none truncate">
               {trimmedCompany}
             </h1>
-            <span className="text-[13px] font-medium text-[#CBD7E8] mt-1.5 leading-none">
-              Official account invoice
+            <span className="text-[12.5px] font-medium text-[#D1DFF2] tracking-[0.02em] mt-1.5 leading-none">
+              Official Account Invoice
             </span>
           </div>
         </div>
 
-        <div className="border border-white/65 rounded-[4px] px-4 py-2 shrink-0">
-          <span className="text-[12px] font-bold tracking-[0.09em] uppercase text-white leading-none whitespace-nowrap">
+        <div className="border border-white/55 bg-white/10 rounded-[5px] px-4 py-2 shrink-0">
+          <span className="text-[11.5px] font-bold tracking-[0.11em] uppercase text-white leading-none whitespace-nowrap">
             STUDENT ACCOUNT
           </span>
         </div>
       </div>
 
-      {/* 2. Invoice Number & Status Strip */}
-      <div className="px-9 pt-7">
-        <div className="bg-[#F2F5FA] rounded-[6px] px-6 py-5 flex items-center justify-between gap-6">
+      {/* 2. Invoice Number & Status Summary Strip */}
+      <div className="px-9 pt-5">
+        <div className="bg-[#F2F6FB] border border-[#CFDCEE] border-l-[4px] border-l-[#0C254E] rounded-[7px] px-5 py-4 flex items-center justify-between gap-6">
           <div className="flex flex-col">
-            <span className="text-[13px] font-medium text-[#52657D] leading-none">
-              Invoice number
+            <span className="text-[11.5px] font-bold uppercase tracking-[0.08em] text-[#3B5577] leading-none">
+              Invoice Number
             </span>
-            <span className="text-[30px] font-extrabold text-[#0B234A] tracking-[-0.02em] tabular-nums leading-none mt-2">
+            <span className="text-[28px] font-black text-[#081C3B] tracking-[-0.02em] tabular-nums leading-none mt-2">
               {invoiceNumber}
             </span>
           </div>
 
           <div className="flex flex-col items-end text-right shrink-0">
-            <span className="text-[13.5px] font-extrabold text-[#0B234A] tracking-[0.07em] uppercase leading-none">
+            <span className="inline-flex items-center gap-1.5 text-[12.5px] font-extrabold text-[#0C254E] tracking-[0.09em] uppercase leading-none">
+              <span className="w-2 h-2 rounded-full bg-[#16A34A]" aria-hidden="true" />
               ACTIVE
             </span>
-            <span className="text-[14px] font-medium text-[#475C76] tabular-nums mt-2 leading-none">
+            <span className="text-[13.5px] font-semibold text-[#334B6B] tabular-nums mt-2 leading-none">
               {date}
             </span>
           </div>
         </div>
       </div>
 
-      {/* 3. Account Information Ledger */}
-      <div className="px-9 pt-7">
-        <h2 className="text-[16px] font-extrabold text-[#0B234A] pb-2.5 border-b border-[#DCE4EE] leading-none">
-          Account information
-        </h2>
-
-        <div className="divide-y divide-[#E8EDF4]">
-          <div className="py-3 flex items-center justify-between gap-6">
-            <span className="text-[14.5px] font-normal text-[#5A6E85] shrink-0">
-              Account holder
+      {/* 3. Account Information Card */}
+      <div className="px-9 pt-5">
+        <div className="rounded-[8px] border border-[#CFDCEE] overflow-hidden bg-white shadow-[0_1px_4px_rgba(8,28,59,0.03)]">
+          <div className="bg-[#EDF3FA] border-b border-[#CFDCEE] px-5 py-2.5 flex items-center justify-between">
+            <div className="flex items-center gap-2.5">
+              <span className="w-[3px] h-3.5 rounded-full bg-[#0C254E]" aria-hidden="true" />
+              <h2 className="text-[12.5px] font-extrabold uppercase tracking-[0.08em] text-[#081C3B] leading-none">
+                Account Information
+              </h2>
+            </div>
+            <span className="text-[11px] font-semibold text-[#476285] tracking-[0.03em]">
+              Member Profile
             </span>
-            <span className="inline-flex items-center gap-1.5 min-w-0">
-              <span className="text-[14.5px] font-bold text-[#0B234A] truncate">
-                {name}
+          </div>
+
+          <div className="divide-y divide-[#E2EAF3]">
+            {/* Account holder */}
+            <div className="px-5 py-[11px] bg-white flex items-center justify-between gap-6">
+              <span className="inline-flex items-center gap-2.5 shrink-0">
+                <User className={iconClass} strokeWidth={2} aria-hidden="true" />
+                <span className={labelClass}>Account holder</span>
               </span>
-              <ScallopedVerifiedBadge className="w-3.5 h-3.5 shrink-0" />
-            </span>
-          </div>
-
-          <div className="py-3 flex items-center justify-between gap-6">
-            <span className="text-[14.5px] font-normal text-[#5A6E85] shrink-0">
-              WhatsApp number
-            </span>
-            <span className="text-[14.5px] font-semibold text-[#0B234A] tabular-nums">
-              {phone}
-            </span>
-          </div>
-
-          <div className="py-3 flex items-center justify-between gap-6">
-            <span className="text-[14.5px] font-normal text-[#5A6E85] shrink-0">
-              Student ID
-            </span>
-            <span className="text-[14.5px] font-semibold text-[#0B234A] tabular-nums">
-              {cleanStudentId}
-            </span>
-          </div>
-
-          <div className="py-3 flex items-center justify-between gap-6">
-            <span className="text-[14.5px] font-normal text-[#5A6E85] shrink-0">
-              Gmail address
-            </span>
-            <span className="text-[14.5px] font-bold text-[#0B234A] text-right truncate max-w-[390px]">
-              {email}
-            </span>
-          </div>
-
-          <div className="py-3 flex items-center justify-between gap-6">
-            <span className="text-[14.5px] font-normal text-[#5A6E85] shrink-0">
-              Team code
-            </span>
-            <span className="text-[14.5px] font-semibold text-[#0B234A] tabular-nums">
-              {teamCode || "N/A"}
-            </span>
-          </div>
-
-          <div className="py-3 flex items-center justify-between gap-6">
-            <span className="text-[14.5px] font-normal text-[#5A6E85] shrink-0">
-              Team leader
-            </span>
-            {cleanLeaderName ? (
-              <span className="text-[14.5px] font-bold text-[#0B234A] text-right truncate max-w-[390px]">
-                <span className="uppercase mr-1.5">TL</span>
-                {cleanLeaderName}
+              <span className="inline-flex items-center gap-1.5 min-w-0">
+                <span className="text-[14.5px] font-extrabold text-[#081C3B] truncate">
+                  {name}
+                </span>
+                <ScallopedVerifiedBadge className="w-3.5 h-3.5 shrink-0" />
               </span>
-            ) : (
-              <span className="text-[14px] font-medium text-slate-400">N/A</span>
-            )}
-          </div>
+            </div>
 
-          <div className="py-3 flex items-center justify-between gap-6">
-            <span className="text-[14.5px] font-normal text-[#5A6E85] shrink-0">
-              Team trainer
-            </span>
-            {cleanTrainerName ? (
-              <span className="text-[14.5px] font-bold text-[#0B234A] text-right truncate max-w-[390px]">
-                <span className="uppercase mr-1.5">TR</span>
-                {cleanTrainerName}
+            {/* WhatsApp number */}
+            <div className="px-5 py-[11px] bg-[#F8FAFD] flex items-center justify-between gap-6">
+              <span className="inline-flex items-center gap-2.5 shrink-0">
+                <Phone className={iconClass} strokeWidth={2} aria-hidden="true" />
+                <span className={labelClass}>WhatsApp number</span>
               </span>
-            ) : (
-              <span className="text-[14px] font-medium text-slate-400">N/A</span>
-            )}
+              <span className="text-[14px] font-bold text-[#081C3B] tabular-nums">
+                {phone}
+              </span>
+            </div>
+
+            {/* Student ID */}
+            <div className="px-5 py-[11px] bg-white flex items-center justify-between gap-6">
+              <span className="inline-flex items-center gap-2.5 shrink-0">
+                <IdCard className={iconClass} strokeWidth={2} aria-hidden="true" />
+                <span className={labelClass}>Student ID</span>
+              </span>
+              <span className="text-[14px] font-bold font-mono text-[#081C3B] tabular-nums tracking-[0.02em]">
+                {cleanStudentId}
+              </span>
+            </div>
+
+            {/* Gmail address */}
+            <div className="px-5 py-[11px] bg-[#F8FAFD] flex items-center justify-between gap-6">
+              <span className="inline-flex items-center gap-2.5 shrink-0">
+                <Mail className={iconClass} strokeWidth={2} aria-hidden="true" />
+                <span className={labelClass}>Gmail address</span>
+              </span>
+              <span className="text-[14px] font-bold text-[#081C3B] text-right truncate max-w-[380px]">
+                {email}
+              </span>
+            </div>
+
+            {/* Team code */}
+            <div className="px-5 py-[11px] bg-white flex items-center justify-between gap-6">
+              <span className="inline-flex items-center gap-2.5 shrink-0">
+                <Hash className={iconClass} strokeWidth={2} aria-hidden="true" />
+                <span className={labelClass}>Team code</span>
+              </span>
+              <span className="text-[14px] font-bold font-mono text-[#081C3B] tabular-nums tracking-[0.02em]">
+                {teamCode || "N/A"}
+              </span>
+            </div>
+
+            {/* Team leader */}
+            <div className="px-5 py-[11px] bg-[#F8FAFD] flex items-center justify-between gap-6">
+              <span className="inline-flex items-center gap-2.5 shrink-0">
+                <Users className={iconClass} strokeWidth={2} aria-hidden="true" />
+                <span className={labelClass}>Team leader</span>
+              </span>
+              {cleanLeaderName ? (
+                <span className="text-[14px] font-bold text-[#081C3B] text-right truncate max-w-[380px]">
+                  <span className="uppercase mr-1.5">TL</span>
+                  {cleanLeaderName}
+                </span>
+              ) : (
+                <span className="text-[13.5px] font-semibold text-slate-400">N/A</span>
+              )}
+            </div>
+
+            {/* Team trainer */}
+            <div className="px-5 py-[11px] bg-white flex items-center justify-between gap-6">
+              <span className="inline-flex items-center gap-2.5 shrink-0">
+                <Award className={iconClass} strokeWidth={2} aria-hidden="true" />
+                <span className={labelClass}>Team trainer</span>
+              </span>
+              {cleanTrainerName ? (
+                <span className="text-[14px] font-bold text-[#081C3B] text-right truncate max-w-[380px]">
+                  <span className="uppercase mr-1.5">TR</span>
+                  {cleanTrainerName}
+                </span>
+              ) : (
+                <span className="text-[13.5px] font-semibold text-slate-400">N/A</span>
+              )}
+            </div>
           </div>
         </div>
       </div>
 
-      {/* 4. Payment & Transaction Ledger */}
-      <div className="px-9 pt-7">
-        <h2 className="text-[16px] font-extrabold text-[#0B234A] pb-2.5 border-b border-[#DCE4EE] leading-none">
-          Payment &amp; transaction
-        </h2>
-
-        <div className="divide-y divide-[#E8EDF4]">
-          <div className="py-3 flex items-center justify-between gap-6">
-            <span className="text-[14.5px] font-normal text-[#5A6E85] shrink-0">
-              Amount paid
-            </span>
-            <span className="text-[14.5px] font-bold text-[#0B234A] tabular-nums text-right">
-              {amountPaid}৳
-            </span>
-          </div>
-
-          <div className="py-3 flex items-center justify-between gap-6">
-            <span className="text-[14.5px] font-normal text-[#5A6E85] shrink-0">
-              Cashback received
-            </span>
-            <span className="text-[14.5px] font-bold text-[#156E3A] tabular-nums text-right">
-              {cashback}৳
+      {/* 4. Payment & Transaction Card */}
+      <div className="px-9 pt-4">
+        <div className="rounded-[8px] border border-[#CFDCEE] overflow-hidden bg-white shadow-[0_1px_4px_rgba(8,28,59,0.03)]">
+          <div className="bg-[#EDF3FA] border-b border-[#CFDCEE] px-5 py-2.5 flex items-center justify-between">
+            <div className="flex items-center gap-2.5">
+              <span className="w-[3px] h-3.5 rounded-full bg-[#0C254E]" aria-hidden="true" />
+              <h2 className="text-[12.5px] font-extrabold uppercase tracking-[0.08em] text-[#081C3B] leading-none">
+                Payment &amp; Transaction
+              </h2>
+            </div>
+            <span className="text-[11px] font-semibold text-[#476285] tracking-[0.03em]">
+              Billing Summary
             </span>
           </div>
 
-          <div className="py-3 flex items-center justify-between gap-6">
-            <span className="text-[14.5px] font-normal text-[#5A6E85] shrink-0">
-              Payment method
-            </span>
-            <span className="inline-flex items-center gap-2 shrink-0">
-              <InvoicePaymentIcon method={paymentMethod} sizeClass="w-[22px] h-[22px] rounded-[5px]" />
-              <span className="text-[14.5px] font-bold text-[#0B234A]">
-                {paymentDisplayName}
+          <div className="divide-y divide-[#E2EAF3]">
+            {/* Amount paid */}
+            <div className="px-5 py-[11px] bg-white flex items-center justify-between gap-6">
+              <span className="inline-flex items-center gap-2.5 shrink-0">
+                <Banknote className={iconClass} strokeWidth={2} aria-hidden="true" />
+                <span className={labelClass}>Amount paid</span>
               </span>
-            </span>
-          </div>
+              <span className="text-[15px] font-extrabold text-[#081C3B] tabular-nums text-right">
+                {amountPaid}৳
+              </span>
+            </div>
 
-          <div className="py-3 flex items-center justify-between gap-6">
-            <span className="text-[14.5px] font-normal text-[#5A6E85] shrink-0">
-              Transaction ID
-            </span>
-            <span className="text-[14px] font-semibold font-mono uppercase text-[#0B234A] tabular-nums tracking-[0.04em] text-right">
-              {cleanTxId}
-            </span>
-          </div>
+            {/* Cashback received */}
+            <div className="px-5 py-[11px] bg-[#F8FAFD] flex items-center justify-between gap-6">
+              <span className="inline-flex items-center gap-2.5 shrink-0">
+                <RotateCcw className={iconClass} strokeWidth={2} aria-hidden="true" />
+                <span className={labelClass}>Cashback received</span>
+              </span>
+              <span className="text-[15px] font-extrabold text-[#146C38] tabular-nums text-right">
+                {cashback}৳
+              </span>
+            </div>
 
-          <div className="py-3 flex items-center justify-between gap-6">
-            <span className="text-[14.5px] font-normal text-[#5A6E85] shrink-0">
-              Invoice date
-            </span>
-            <span className="text-[14.5px] font-bold text-[#0B234A] tabular-nums text-right">
-              {date}
-            </span>
-          </div>
-        </div>
-      </div>
+            {/* Payment method */}
+            <div className="px-5 py-[11px] bg-white flex items-center justify-between gap-6">
+              <span className="inline-flex items-center gap-2.5 shrink-0">
+                <Wallet className={iconClass} strokeWidth={2} aria-hidden="true" />
+                <span className={labelClass}>Payment method</span>
+              </span>
+              <span className="inline-flex items-center gap-2 shrink-0">
+                <InvoicePaymentIcon method={paymentMethod} sizeClass="w-[22px] h-[22px] rounded-[5px]" />
+                <span className="text-[14px] font-extrabold text-[#081C3B]">
+                  {paymentDisplayName}
+                </span>
+              </span>
+            </div>
 
-      {/* 5. Verification QR Code & Admin Signature */}
-      <div className="px-9 pt-8 pb-6 flex items-end justify-between gap-6 mt-auto">
-        <div className="flex items-center gap-4 min-w-0">
-          <div className="p-1.5 bg-white border border-[#DCE4EE] rounded-[4px] shrink-0">
-            <QRCodeSVG value={shareLink} size={74} fgColor="#0B234A" bgColor="#FFFFFF" level="M" />
-          </div>
+            {/* Transaction ID */}
+            <div className="px-5 py-[11px] bg-[#F8FAFD] flex items-center justify-between gap-6">
+              <span className="inline-flex items-center gap-2.5 shrink-0">
+                <ReceiptText className={iconClass} strokeWidth={2} aria-hidden="true" />
+                <span className={labelClass}>Transaction ID</span>
+              </span>
+              <span className="text-[14px] font-bold font-mono uppercase text-[#081C3B] tabular-nums tracking-[0.04em] text-right">
+                {cleanTxId}
+              </span>
+            </div>
 
-          <div className="flex flex-col gap-1.5 text-[12.5px] leading-tight min-w-0">
-            <span className="text-[#475C76] truncate">
-              Verify:{" "}
-              <span className="font-bold text-[#0B234A]">{cleanWebsite}</span>
-            </span>
-            <span className="text-[#475C76] font-medium tabular-nums truncate">
-              No: {invoiceNumber}
-            </span>
-            <span className="text-[#5A6E85] font-normal tabular-nums truncate">
-              {date}
-            </span>
-          </div>
-        </div>
-
-        <div className="flex flex-col items-center shrink-0">
-          <AdminSignatureSvg
-            gradientId="formalAdminSigInk"
-            className="w-[152px] h-[42px] -mb-0.5 select-none overflow-visible"
-          />
-          <div className="w-[156px] border-t border-[#475569]/70 pt-1.5">
-            <span className="text-[12px] font-extrabold text-[#0B234A] tracking-[0.03em] leading-none block text-center">
-              Admin
-            </span>
+            {/* Invoice date */}
+            <div className="px-5 py-[11px] bg-white flex items-center justify-between gap-6">
+              <span className="inline-flex items-center gap-2.5 shrink-0">
+                <CalendarDays className={iconClass} strokeWidth={2} aria-hidden="true" />
+                <span className={labelClass}>Invoice date</span>
+              </span>
+              <span className="text-[14px] font-bold text-[#081C3B] tabular-nums text-right">
+                {date}
+              </span>
+            </div>
           </div>
         </div>
       </div>
 
-      {/* 6. Minimal Bottom Footer Bar */}
-      <div className="border-t border-[#E2E8F0] px-9 py-4 flex items-center justify-between gap-4 text-[12.5px] text-[#475C76] font-medium">
-        <span className="truncate">{cleanWebsite}</span>
-        <span className="truncate text-right">{trimmedCompany} E-Learning Platform</span>
+      {/* 5. Verification QR Code & Admin Signature Strip */}
+      <div className="px-9 pt-4 pb-5 mt-auto">
+        <div className="bg-[#F6F9FC] border border-[#CFDCEE] rounded-[8px] px-5 py-4 flex items-center justify-between gap-6">
+          <div className="flex items-center gap-4 min-w-0">
+            <div className="p-1.5 bg-white border border-[#C6D5E8] rounded-[6px] shrink-0 shadow-2xs">
+              <QRCodeSVG value={shareLink} size={68} fgColor="#081C3B" bgColor="#FFFFFF" level="M" />
+            </div>
+
+            <div className="flex flex-col gap-1.5 text-[12.5px] leading-tight min-w-0">
+              <span className="text-[#334B6B] font-medium truncate">
+                Verify:{" "}
+                <span className="font-bold text-[#081C3B]">{cleanWebsite}</span>
+              </span>
+              <span className="text-[#334B6B] font-semibold tabular-nums truncate">
+                No: {invoiceNumber}
+              </span>
+              <span className="text-[#476285] font-medium tabular-nums truncate">
+                {date}
+              </span>
+            </div>
+          </div>
+
+          <div className="flex flex-col items-center shrink-0">
+            <AdminSignatureSvg
+              gradientId="formalAdminSigInk"
+              className="w-[152px] h-[42px] -mb-0.5 select-none overflow-visible"
+            />
+            <div className="w-[156px] border-t border-[#334B6B]/75 pt-1.5">
+              <span className="text-[12px] font-extrabold text-[#081C3B] tracking-[0.04em] leading-none block text-center">
+                Admin
+              </span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* 6. Crisp Corporate Bottom Footer Bar */}
+      <div className="bg-[#0C254E] px-9 py-3.5 flex items-center justify-between gap-4 text-[12px] text-[#DCE7F7] font-semibold">
+        <span className="truncate tracking-[0.01em]">{cleanWebsite}</span>
+        <span className="truncate text-right tracking-[0.02em]">
+          {trimmedCompany} E-Learning Platform
+        </span>
       </div>
     </div>
   );

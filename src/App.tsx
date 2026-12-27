@@ -618,8 +618,6 @@ export default function App() {
       const baseOptions = {
         quality: 1.0,
         pixelRatio: exportScale,
-        canvasWidth: Math.round(width * exportScale),
-        canvasHeight: Math.round(height * exportScale),
         cacheBust: false,
         backgroundColor: "#ffffff",
         width,
