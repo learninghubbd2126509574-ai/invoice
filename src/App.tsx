@@ -206,6 +206,13 @@ export default function App() {
     }
     return null;
   });
+  const [sharedAdmissionFeeParam] = useState<string>(() => {
+    if (typeof window !== "undefined") {
+      const af = (new URLSearchParams(window.location.search).get("af") || "").trim();
+      if (/^\d{1,7}(\.\d{1,2})?$/.test(af) && Number(af) > 0) return af;
+    }
+    return "";
+  });
   const [isSaving, setIsSaving] = useState(false);
   const [generatedId, setGeneratedId] = useState<string | null>(null);
   const [verificationId, setVerificationId] = useState<string | null>(() => {
@@ -514,7 +521,7 @@ export default function App() {
         createdAt: new Date().toISOString(),
       };
 
-      let backendHandled = false;
+      let persistedToDb = false;
       try {
         const apiRes = await secureApiFetch("/api/invoices", {
           method: "POST",
@@ -527,32 +534,61 @@ export default function App() {
           return "";
         }
         if (apiRes.ok && isJsonResponse(apiRes)) {
-          backendHandled = true;
+          const apiJson = await apiRes.json().catch(() => null);
+          if (apiJson && apiJson.fallback === false) {
+            persistedToDb = true;
+          }
         }
       } catch (apiError) {
         console.warn("Backend API not reachable (normal on static Vercel):", apiError);
       }
 
-      if (!backendHandled) {
+      if (!persistedToDb) {
         try {
-          const sbRes = await supabase.from("invoices").upsert(updatedData);
-
-          if (
-            sbRes.error &&
-            (sbRes.error.code === "PGRST204" || sbRes.error.message?.includes("Could not find the"))
-          ) {
-            const sanitizedPayload = { ...updatedData };
-            const match = sbRes.error.message.match(/Could not find the '([^']+)' column/);
-            if (match && match[1]) {
-              delete (sanitizedPayload as Record<string, unknown>)[match[1]];
-            } else {
-              delete (sanitizedPayload as Record<string, unknown>).avatarUrl;
+          const candidatePayload: Record<string, unknown> = { ...updatedData };
+          let sbRes: { error: { code?: string; message?: string } | null } | null = null;
+          for (let attempt = 0; attempt < 10; attempt++) {
+            sbRes = await supabase.from("invoices").upsert(candidatePayload);
+            if (!sbRes?.error) {
+              persistedToDb = true;
+              break;
             }
-            await supabase.from("invoices").upsert(sanitizedPayload);
+            const errCode = sbRes.error?.code;
+            const errMsg = String(sbRes.error?.message || "");
+            if (errCode === "PGRST204" || errMsg.includes("Could not find the")) {
+              const match = errMsg.match(/Could not find the '([^']+)' column/);
+              const missingCol = match && match[1] ? match[1] : "";
+              if (missingCol && missingCol in candidatePayload) {
+                delete candidatePayload[missingCol];
+                continue;
+              }
+              if ("regularAdmissionFee" in candidatePayload) {
+                delete candidatePayload.regularAdmissionFee;
+                continue;
+              }
+              if ("template" in candidatePayload) {
+                delete candidatePayload.template;
+                continue;
+              }
+              if ("avatarUrl" in candidatePayload) {
+                delete candidatePayload.avatarUrl;
+                continue;
+              }
+            }
+            break;
+          }
+          if (!persistedToDb && sbRes?.error) {
+            console.error("Direct Supabase save failed:", sbRes.error);
           }
         } catch (sbError) {
           console.warn("Direct Supabase save error:", sbError);
         }
+      }
+
+      if (!persistedToDb) {
+        setIsSaving(false);
+        showToast("ডাটাবেজে সেভ হয়নি! ইন্টারনেট চেক করে আবার চেষ্টা করুন।", "error");
+        return "";
       }
 
       setGeneratedId(uniqueId);
@@ -562,21 +598,9 @@ export default function App() {
       return uniqueId;
     } catch (err) {
       console.warn("Save issue:", err);
-      const uniqueId = buildCleanInvoiceId(invoiceData.referralCode);
-      const updatedData: InvoiceData = {
-        ...invoiceData,
-        id: uniqueId,
-        logoUrl: sanitizeImageSrc(invoiceData.logoUrl),
-        template: invoiceTemplate,
-        date: invoiceData.date || getTodayFormattedDate(),
-        createdAt: new Date().toISOString(),
-      };
-
-      setGeneratedId(uniqueId);
-      setInvoiceData(updatedData);
       setIsSaving(false);
-      showToast("ইনভয়েস লিঙ্ক প্রস্তুত হয়েছে", "success");
-      return uniqueId;
+      showToast("ইনভয়েস সেভ করতে সমস্যা হয়েছে, আবার চেষ্টা করুন।", "error");
+      return "";
     }
   };
 
@@ -817,7 +841,11 @@ export default function App() {
                   <div className="w-full bg-slate-200/60 border border-slate-200 rounded-2xl p-3 sm:p-6 flex flex-col items-center overflow-x-auto">
                     <ScaleWrapper maxWidth={560}>
                       <InvoicePreview
-                        data={verifiedData}
+                        data={{
+                          ...verifiedData,
+                          regularAdmissionFee:
+                            verifiedData.regularAdmissionFee || sharedAdmissionFeeParam || "",
+                        }}
                         template={activeSharedTemplate}
                         verificationUrl={typeof window !== "undefined" ? window.location.href : ""}
                         isSharedPage={true}
@@ -1039,7 +1067,11 @@ export default function App() {
               >
                 <InvoicePreview
                   captureId="invoice-export-capture"
-                  data={verifiedData}
+                  data={{
+                    ...verifiedData,
+                    regularAdmissionFee:
+                      verifiedData.regularAdmissionFee || sharedAdmissionFeeParam || "",
+                  }}
                   template={activeSharedTemplate}
                   verificationUrl={typeof window !== "undefined" ? window.location.href : ""}
                   isSharedPage={true}
@@ -1080,7 +1112,9 @@ export default function App() {
   }
 
   // --- RENDER 3: ADMIN CREATOR STUDIO ---
-  const shareUrl = generatedId ? buildShareUrl(generatedId, invoiceTemplate) : "";
+  const shareUrl = generatedId
+    ? buildShareUrl(generatedId, invoiceTemplate, invoiceData.regularAdmissionFee)
+    : "";
   const companyLabel = (invoiceData.companyName || "Unity Earning").trim();
   const captionText = `🎉 অভিনন্দন! ${companyLabel} Platform-এ আপনার অ্যাকাউন্ট সফলভাবে অ্যাক্টিভ হয়েছে।\n\nবিস্তারিত দেখুন:\n${shareUrl}`;
 

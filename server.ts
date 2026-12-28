@@ -38,7 +38,8 @@ const ADMIN_SETTINGS_ID = "__admin_settings__";
 const SESSION_COOKIE_NAME = "admin_session";
 const CSRF_HEADER_NAME = "x-requested-with";
 const CSRF_HEADER_VALUE = "UnityInvoiceStudio";
-const SESSION_TTL_MS = 24 * 60 * 60 * 1000; // 24 hours
+const SESSION_TTL_MS = 365 * 24 * 60 * 60 * 1000; // Persistent until explicit logout (1 year)
+const MAX_ACTIVE_SESSIONS = 10;
 const RATE_LIMIT_WINDOW_MS = 60 * 1000; // 1 minute
 const MAX_LOGIN_ATTEMPTS = 5;
 
@@ -328,6 +329,10 @@ function clearSessionCookie(req: Request, res: Response) {
   res.setHeader("Set-Cookie", parts.join("; "));
 }
 
+function hashSessionToken(token: string): string {
+  return crypto.createHash("sha256").update(token).digest("hex");
+}
+
 function getSessionToken(req: Request): string | null {
   const cookies = parseCookies(req.headers.cookie);
   const token = cookies[SESSION_COOKIE_NAME];
@@ -346,13 +351,92 @@ function isAuthenticated(req: Request): boolean {
   return true;
 }
 
-function createSession(req: Request, res: Response): string {
+async function isAuthenticatedAsync(req: Request): Promise<boolean> {
+  if (isAuthenticated(req)) return true;
+  const token = getSessionToken(req);
+  if (!token) return false;
+  const tokenHash = hashSessionToken(token);
+  try {
+    const existing = await readStoredAdminSettings();
+    const list = Array.isArray(existing?.adminSessionHashes) ? existing.adminSessionHashes : [];
+    const now = Date.now();
+    for (const item of list) {
+      if (
+        item &&
+        typeof item.hash === "string" &&
+        typeof item.expiresAt === "number" &&
+        item.expiresAt > now &&
+        timingSafeStringEqual(tokenHash, item.hash)
+      ) {
+        activeSessions.set(token, {
+          createdAt: typeof item.createdAt === "number" ? item.createdAt : now,
+          expiresAt: item.expiresAt,
+        });
+        return true;
+      }
+    }
+  } catch (err) {
+    console.warn("Session hydration check warning:", err);
+  }
+  return false;
+}
+
+async function createSession(req: Request, res: Response): Promise<string> {
   pruneExpiredAuthState();
   const token = crypto.randomBytes(32).toString("hex");
   const now = Date.now();
-  activeSessions.set(token, { createdAt: now, expiresAt: now + SESSION_TTL_MS });
+  const entry: SessionEntry = { createdAt: now, expiresAt: now + SESSION_TTL_MS };
+  activeSessions.set(token, entry);
   setSessionCookie(req, res, token);
+
+  try {
+    const existing = (await readStoredAdminSettings()) || normalizeStoredSettings({});
+    const validExisting = (existing.adminSessionHashes || []).filter(
+      (item) => item && typeof item.hash === "string" && item.expiresAt > now
+    );
+    const nextSessions = [
+      ...validExisting,
+      { hash: hashSessionToken(token), createdAt: now, expiresAt: entry.expiresAt },
+    ].slice(-MAX_ACTIVE_SESSIONS);
+    await writeStoredAdminSettings({
+      ...existing,
+      adminSessionHashes: nextSessions,
+      updatedAt: Math.max(now, existing.updatedAt + 1),
+    });
+  } catch (err) {
+    console.warn("Could not persist admin session hash:", err);
+  }
+
   return token;
+}
+
+async function revokeSession(req: Request, res: Response): Promise<void> {
+  const token = getSessionToken(req);
+  if (token) {
+    activeSessions.delete(token);
+    const tokenHash = hashSessionToken(token);
+    try {
+      const existing = await readStoredAdminSettings();
+      if (existing && Array.isArray(existing.adminSessionHashes)) {
+        const now = Date.now();
+        const filtered = existing.adminSessionHashes.filter(
+          (item) =>
+            item &&
+            typeof item.hash === "string" &&
+            item.expiresAt > now &&
+            !timingSafeStringEqual(tokenHash, item.hash)
+        );
+        await writeStoredAdminSettings({
+          ...existing,
+          adminSessionHashes: filtered,
+          updatedAt: Math.max(now, existing.updatedAt + 1),
+        });
+      }
+    } catch (err) {
+      console.warn("Could not revoke persisted session hash:", err);
+    }
+  }
+  clearSessionCookie(req, res);
 }
 
 function getClientIp(req: Request): string {
@@ -413,14 +497,21 @@ function requireCsrfProtection(req: Request, res: Response, next: NextFunction) 
   return res.status(403).json({ error: "Cross-site request blocked." });
 }
 
-function requireAdminAuth(req: Request, res: Response, next: NextFunction) {
-  if (!isAuthenticated(req)) {
+async function requireAdminAuth(req: Request, res: Response, next: NextFunction) {
+  const ok = await isAuthenticatedAsync(req);
+  if (!ok) {
     return res.status(401).json({ error: "Authentication required." });
   }
   return next();
 }
 
-// --- PERSISTENT ADMIN SETTINGS HELPERS (KEEPS adminPinHash PRIVATE) ---
+// --- PERSISTENT ADMIN SETTINGS HELPERS (KEEPS adminPinHash & adminSessionHashes PRIVATE) ---
+interface StoredSessionHash {
+  hash: string;
+  createdAt: number;
+  expiresAt: number;
+}
+
 interface StoredAdminSettings {
   tlList: string[];
   trList: string[];
@@ -433,11 +524,33 @@ interface StoredAdminSettings {
   demoPurgedV2: boolean;
   updatedAt: number;
   adminPinHash?: string;
+  adminSessionHashes?: StoredSessionHash[];
+}
+
+function normalizeSessionHashes(raw: unknown): StoredSessionHash[] {
+  if (!Array.isArray(raw)) return [];
+  const now = Date.now();
+  return raw
+    .filter(
+      (item): item is StoredSessionHash =>
+        Boolean(item) &&
+        typeof item === "object" &&
+        typeof (item as any).hash === "string" &&
+        (item as any).hash.length === 64 &&
+        typeof (item as any).expiresAt === "number" &&
+        (item as any).expiresAt > now
+    )
+    .map((item) => ({
+      hash: item.hash,
+      createdAt: typeof item.createdAt === "number" ? item.createdAt : now,
+      expiresAt: item.expiresAt,
+    }))
+    .slice(-MAX_ACTIVE_SESSIONS);
 }
 
 function stripPrivateSettings(settings: StoredAdminSettings | null) {
   if (!settings) return null;
-  const { adminPinHash: _omitted, ...publicSettings } = settings;
+  const { adminPinHash: _pin, adminSessionHashes: _sessions, ...publicSettings } = settings;
   return publicSettings;
 }
 
@@ -455,6 +568,7 @@ function normalizeStoredSettings(raw: any): StoredAdminSettings {
     typeof raw?.adminPinHash === "string" && raw.adminPinHash.includes(":")
       ? raw.adminPinHash
       : undefined;
+  const adminSessionHashes = normalizeSessionHashes(raw?.adminSessionHashes);
 
   return {
     tlList,
@@ -468,6 +582,7 @@ function normalizeStoredSettings(raw: any): StoredAdminSettings {
     demoPurgedV2: Boolean(raw?.demoPurgedV2),
     updatedAt,
     ...(adminPinHash ? { adminPinHash } : {}),
+    ...(adminSessionHashes.length > 0 ? { adminSessionHashes } : {}),
   };
 }
 
@@ -535,14 +650,34 @@ async function readStoredAdminSettings(): Promise<StoredAdminSettings | null> {
           updatedAt: typeof parsedEmail.updatedAt === "number" ? parsedEmail.updatedAt : 1,
           adminPinHash:
             typeof parsedEmail.adminPinHash === "string" ? parsedEmail.adminPinHash : undefined,
+          adminSessionHashes: normalizeSessionHashes(parsedEmail.adminSessionHashes),
         });
 
         if (!best || sbSettings.updatedAt >= best.updatedAt) {
           const preservedHash = sbSettings.adminPinHash || best?.adminPinHash;
-          best = { ...sbSettings, ...(preservedHash ? { adminPinHash: preservedHash } : {}) };
+          const preservedSessions =
+            sbSettings.adminSessionHashes && sbSettings.adminSessionHashes.length > 0
+              ? sbSettings.adminSessionHashes
+              : best?.adminSessionHashes;
+          best = {
+            ...sbSettings,
+            ...(preservedHash ? { adminPinHash: preservedHash } : {}),
+            ...(preservedSessions && preservedSessions.length > 0
+              ? { adminSessionHashes: preservedSessions }
+              : {}),
+          };
           memoryDb[ADMIN_SETTINGS_ID] = best;
-        } else if (!best.adminPinHash && sbSettings.adminPinHash) {
-          best.adminPinHash = sbSettings.adminPinHash;
+        } else {
+          if (!best.adminPinHash && sbSettings.adminPinHash) {
+            best.adminPinHash = sbSettings.adminPinHash;
+          }
+          if (
+            (!best.adminSessionHashes || best.adminSessionHashes.length === 0) &&
+            sbSettings.adminSessionHashes &&
+            sbSettings.adminSessionHashes.length > 0
+          ) {
+            best.adminSessionHashes = sbSettings.adminSessionHashes;
+          }
         }
       }
     } catch (sbErr) {
@@ -575,6 +710,9 @@ async function writeStoredAdminSettings(next: StoredAdminSettings): Promise<void
         demoPurgedV2: true,
         updatedAt: next.updatedAt,
         ...(next.adminPinHash ? { adminPinHash: next.adminPinHash } : {}),
+        ...(next.adminSessionHashes && next.adminSessionHashes.length > 0
+          ? { adminSessionHashes: next.adminSessionHashes }
+          : {}),
       });
 
       const { error } = await supabase.from("invoices").upsert({
@@ -639,7 +777,7 @@ app.get("/api/health", async (req, res) => {
 // Auth Status
 app.get("/api/auth/status", async (req, res) => {
   try {
-    const authenticated = isAuthenticated(req);
+    const authenticated = await isAuthenticatedAsync(req);
     const { needsSetup } = await getAuthSetupStatus();
     return res.json({ authenticated, needsSetup });
   } catch (err) {
@@ -678,7 +816,7 @@ app.post("/api/auth/setup", requireCsrfProtection, async (req, res) => {
     await writeStoredAdminSettings(updated);
 
     clearFailedAttempts(req);
-    createSession(req, res);
+    await createSession(req, res);
     return res.json({ success: true, authenticated: true });
   } catch (err) {
     console.error("Auth setup error:", err);
@@ -734,7 +872,7 @@ app.post("/api/auth/login", requireCsrfProtection, async (req, res) => {
     }
 
     clearFailedAttempts(req);
-    createSession(req, res);
+    await createSession(req, res);
     return res.json({ success: true, authenticated: true });
   } catch (err) {
     console.error("Auth login error:", err);
@@ -743,12 +881,8 @@ app.post("/api/auth/login", requireCsrfProtection, async (req, res) => {
 });
 
 // Admin Logout
-app.post("/api/auth/logout", requireCsrfProtection, (req, res) => {
-  const token = getSessionToken(req);
-  if (token) {
-    activeSessions.delete(token);
-  }
-  clearSessionCookie(req, res);
+app.post("/api/auth/logout", requireCsrfProtection, async (req, res) => {
+  await revokeSession(req, res);
   return res.json({ success: true });
 });
 
@@ -859,23 +993,39 @@ app.post("/api/invoices", requireCsrfProtection, requireAdminAuth, async (req, r
 
     if (supabaseInitialized && supabase) {
       try {
-        let sbRes = await supabase.from("invoices").upsert(dataToSave);
-
-        if (
-          sbRes.error &&
-          (sbRes.error.code === "PGRST204" || sbRes.error.message?.includes("Could not find the"))
-        ) {
-          const fallbackPayload: Record<string, any> = { ...dataToSave };
-          const match = sbRes.error.message.match(/Could not find the '([^']+)' column/);
-          if (match && match[1]) {
-            delete fallbackPayload[match[1]];
-          } else {
-            delete fallbackPayload.avatarUrl;
+        const candidatePayload: Record<string, any> = { ...dataToSave };
+        let sbRes: any = null;
+        for (let attempt = 0; attempt < 10; attempt++) {
+          sbRes = await supabase.from("invoices").upsert(candidatePayload);
+          if (!sbRes?.error) {
+            break;
           }
-          sbRes = await supabase.from("invoices").upsert(fallbackPayload);
+          const errCode = sbRes.error?.code;
+          const errMsg = String(sbRes.error?.message || "");
+          if (errCode === "PGRST204" || errMsg.includes("Could not find the")) {
+            const match = errMsg.match(/Could not find the '([^']+)' column/);
+            const missingCol = match && match[1] ? match[1] : "";
+            if (missingCol && missingCol in candidatePayload) {
+              delete candidatePayload[missingCol];
+              continue;
+            }
+            if ("regularAdmissionFee" in candidatePayload) {
+              delete candidatePayload.regularAdmissionFee;
+              continue;
+            }
+            if ("template" in candidatePayload) {
+              delete candidatePayload.template;
+              continue;
+            }
+            if ("avatarUrl" in candidatePayload) {
+              delete candidatePayload.avatarUrl;
+              continue;
+            }
+          }
+          break;
         }
 
-        if (sbRes.error) {
+        if (sbRes?.error) {
           throw sbRes.error;
         }
         savedToSupabase = true;
@@ -912,7 +1062,15 @@ app.get("/api/invoices/:id", async (req, res) => {
           .maybeSingle();
 
         if (data && !error) {
-          const clean = sanitizeInvoicePayload(data, id);
+          const cached = memoryDb[id];
+          const merged = cached
+            ? {
+                ...data,
+                template: data.template || cached.template,
+                regularAdmissionFee: data.regularAdmissionFee || cached.regularAdmissionFee,
+              }
+            : data;
+          const clean = sanitizeInvoicePayload(merged, id);
           if (clean) {
             return res.json(clean);
           }
@@ -972,8 +1130,9 @@ app.post("/api/admin-settings", requireCsrfProtection, requireAdminAuth, async (
         typeof payload.updatedAt === "number" && Number.isFinite(payload.updatedAt)
           ? payload.updatedAt
           : Date.now(),
-      // Strictly preserve server-side adminPinHash; never accept from client
+      // Strictly preserve server-side adminPinHash & adminSessionHashes; never accept from client
       adminPinHash: existing?.adminPinHash,
+      adminSessionHashes: existing?.adminSessionHashes,
     });
 
     await writeStoredAdminSettings(cleaned);

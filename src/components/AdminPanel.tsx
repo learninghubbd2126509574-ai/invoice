@@ -383,7 +383,9 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
     onChange({ ...initialData, date: today });
   };
 
-  const shareUrl = generatedId ? buildShareUrl(generatedId, invoiceTemplate) : "";
+  const shareUrl = generatedId
+    ? buildShareUrl(generatedId, invoiceTemplate, initialData.regularAdmissionFee)
+    : "";
 
   const handleCopyLink = async () => {
     if (!generatedId) return;

@@ -149,10 +149,11 @@ function clearClientFailedAttempts() {
 
 export function setStaticSessionUnlocked(unlocked: boolean) {
   try {
+    sessionStorage.removeItem(STATIC_SESSION_KEY);
     if (unlocked) {
-      sessionStorage.setItem(STATIC_SESSION_KEY, "true");
+      localStorage.setItem(STATIC_SESSION_KEY, "true");
     } else {
-      sessionStorage.removeItem(STATIC_SESSION_KEY);
+      localStorage.removeItem(STATIC_SESSION_KEY);
     }
   } catch {
     // ignore
@@ -161,7 +162,10 @@ export function setStaticSessionUnlocked(unlocked: boolean) {
 
 export function isStaticSessionUnlocked(): boolean {
   try {
-    return sessionStorage.getItem(STATIC_SESSION_KEY) === "true";
+    return (
+      localStorage.getItem(STATIC_SESSION_KEY) === "true" ||
+      sessionStorage.getItem(STATIC_SESSION_KEY) === "true"
+    );
   } catch {
     return false;
   }

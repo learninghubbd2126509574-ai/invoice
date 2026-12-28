@@ -83,13 +83,23 @@ export function buildCleanInvoiceId(referralCode: string | undefined): string {
 /**
  * Safely constructs a verification share URL without breaking on URL #hashes or special characters.
  */
-export function buildShareUrl(id: string, template: InvoiceTemplate): string {
+export function buildShareUrl(
+  id: string,
+  template: InvoiceTemplate,
+  regularAdmissionFee?: string
+): string {
   if (typeof window === "undefined" || !id) return "";
   const safeTpl: InvoiceTemplate = template === "formal" ? "formal" : "classic";
   const basePath = `${window.location.origin}${window.location.pathname}`;
   const params = new URLSearchParams();
   params.set("id", id);
   params.set("tpl", safeTpl);
+  if (safeTpl === "formal" && typeof regularAdmissionFee === "string") {
+    const cleanFee = regularAdmissionFee.replace(/[^\d.]/g, "").trim();
+    if (/^\d{1,7}(\.\d{1,2})?$/.test(cleanFee) && Number(cleanFee) > 0) {
+      params.set("af", cleanFee);
+    }
+  }
   return `${basePath}?${params.toString()}`;
 }
 

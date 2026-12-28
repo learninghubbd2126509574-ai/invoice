@@ -277,9 +277,10 @@ async function syncSettingsToRemote(settings: PersistentAdminSettings): Promise<
     // Fallback below for offline / static hosting without Express server
   }
 
-  // 2. Static-hosting fallback: preserve any existing adminPinHash field in Supabase metadata
+  // 2. Static-hosting fallback: preserve any existing adminPinHash & adminSessionHashes in Supabase metadata
   try {
     let existingPinHash: string | undefined;
+    let existingSessionHashes: unknown;
     const { data: existingRow } = await supabase
       .from("invoices")
       .select("email")
@@ -291,6 +292,9 @@ async function syncSettingsToRemote(settings: PersistentAdminSettings): Promise<
         const parsed = JSON.parse(existingRow.email);
         if (typeof parsed?.adminPinHash === "string" && parsed.adminPinHash.includes(":")) {
           existingPinHash = parsed.adminPinHash;
+        }
+        if (Array.isArray(parsed?.adminSessionHashes)) {
+          existingSessionHashes = parsed.adminSessionHashes;
         }
       } catch {
         // Ignore corrupt metadata
@@ -308,6 +312,7 @@ async function syncSettingsToRemote(settings: PersistentAdminSettings): Promise<
       demoPurgedV2: true,
       updatedAt: settings.updatedAt,
       ...(existingPinHash ? { adminPinHash: existingPinHash } : {}),
+      ...(existingSessionHashes ? { adminSessionHashes: existingSessionHashes } : {}),
     });
 
     const { error } = await supabase.from("invoices").upsert({
